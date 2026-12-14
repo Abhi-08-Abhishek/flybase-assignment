@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "explainer",
+  "quality": "showcase",
+  "specification": {
+    "path": "D:\\AI ML learning\\flybase assign\\.archify\\explainer-flytbase-plan-20261214-155500\\candidate.archify.md",
+    "sha256": "85682c5c91fbc21e6a7409145a36d7f3ab7e4be288f82d1c1e595af05adf1edf",
+    "bytes": 9459
+  },
+  "artifact": {
+    "path": "D:\\AI ML learning\\flybase assign\\docs\\flytbase-implementation-plan.html",
+    "sha256": "46d0c226e421112d8a43be73003bb02852dee5a46edac4eb1ae3ae1a0d4a34c5",
+    "bytes": 1545532
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "not-run"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "D:\\AI ML learning\\flybase assign\\docs\\flytbase-implementation-plan.finalize.json",
+    "summaryReceipt": "D:\\AI ML learning\\flybase assign\\docs\\flytbase-implementation-plan.finalize-summary.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 17072,
+  "browserCheck": {
+    "requested": false,
+    "ran": false
+  }
+}

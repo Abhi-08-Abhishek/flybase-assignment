@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "D:\\AI ML learning\\flybase assign\\.archify\\architecture-c4-containers-20261214-155100\\candidate.json",
+    "sha256": "afbde2dd278f293f39c1c1598b3030ee50d91e4ca09a3f9d8b351cf282da4353",
+    "bytes": 4525
+  },
+  "artifact": {
+    "path": "D:\\AI ML learning\\flybase assign\\docs\\diagrams\\c4-containers.html",
+    "sha256": "b6008e98e53893343781230e38e8c03dbed8289dc2099a1512bc0186908c7a6b",
+    "bytes": 945264
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "D:\\AI ML learning\\flybase assign\\docs\\diagrams\\c4-containers.finalize.json",
+    "summaryReceipt": "D:\\AI ML learning\\flybase assign\\docs\\diagrams\\c4-containers.finalize-summary.json",
+    "browserCheckReceipt": "D:\\AI ML learning\\flybase assign\\docs\\diagrams\\c4-containers.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-14T10:21:04.036Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 13899,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "4a2e4af9-980b-4a43-808b-21c5233fd5e7",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "D:\\AI ML learning\\flybase assign\\.archify\\architecture-c4-context-20261214-155100\\candidate.json",
+  "output": "D:\\AI ML learning\\flybase assign\\docs\\diagrams\\c4-context.html",
+  "specification": {
+    "sha256": "05c397126210aba210afe27996d9d210efa11a89201ed53f8a048a742109e995",
+    "bytes": 3790
+  },
+  "artifact": {
+    "sha256": "4483968036870101d63b163fc752af5e1abf8f4b232d33533323911a9f7eaa6a",
+    "bytes": 937193
+  }
+}

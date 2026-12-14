@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Secrets & local runtime DBs
+.env
+.env.*
+*.db
+*.sqlite3
+
+# OS
+.DS_Store
+Thumbs.db

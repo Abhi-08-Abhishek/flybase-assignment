@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "0e736086-14d5-4ea7-9a26-8cead7eac39d",
+  "status": "current",
+  "command": "deliver",
+  "type": "explainer",
+  "input": "D:\\AI ML learning\\flybase assign\\.archify\\explainer-flytbase-plan-20261214-155500\\candidate.archify.md",
+  "output": "D:\\AI ML learning\\flybase assign\\docs\\flytbase-implementation-plan.html",
+  "specification": {
+    "sha256": "85682c5c91fbc21e6a7409145a36d7f3ab7e4be288f82d1c1e595af05adf1edf",
+    "bytes": 9459
+  },
+  "artifact": {
+    "sha256": "46d0c226e421112d8a43be73003bb02852dee5a46edac4eb1ae3ae1a0d4a34c5",
+    "bytes": 1545532
+  },
+  "explainer": {
+    "preparedSha256": "d4ae57d5cb9f19c3bbb58d8b291c899b2396069b43ef3d487425fcca3d3e07dc",
+    "dependencies": [
+      {
+        "kind": "diagram-spec",
+        "id": "build-workflow",
+        "inline": true,
+        "sha256": "98341ee1f44b71e52e14f4fa69a4b2479ae58368070e330f09f7cd7be067645d",
+        "bytes": 1588
+      },
+      {
+        "kind": "diagram-spec",
+        "id": "frame-to-alert",
+        "inline": true,
+        "sha256": "936e9bff1bc8b2405a0a0248a93903fe06a2b962e0b7483ff746b40a9b6c4b41",
+        "bytes": 1573
+      },
+      {
+        "kind": "diagram-spec",
+        "id": "index-schema",
+        "inline": true,
+        "sha256": "01da0eeb29fa806d215159a78b43918d3f862e98f564ed262011fb26a471d897",
+        "bytes": 1238
+      }
+    ]
+  }
+}
