@@ -22,8 +22,7 @@ RUN pip install --no-cache-dir .
 # Copy built Next.js static export where settings.resolved_frontend_dir expects it
 COPY --from=frontend-builder /build/frontend/out /app/frontend/out
 
-# Pre-seed missions DB and benchmark results for zero cold-start latency
-RUN python -c "from app.config import settings; from app.index.store import SecurityIndexStore; from app.seed import seed_default_missions; from experiments.run_benchmarks import load_or_run_benchmarks; s = SecurityIndexStore(settings.resolved_db_path); seed_default_missions(s, settings.resolved_missions_dir); load_or_run_benchmarks(s, force=True)"
+RUN mkdir -p /app/backend/data/missions
 
 ENV PORT=9005
 EXPOSE 9005

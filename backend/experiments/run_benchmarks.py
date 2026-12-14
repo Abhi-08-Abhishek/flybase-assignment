@@ -5,12 +5,13 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+import cv2
+import numpy as np
 
 from app.config import BACKEND_ROOT, settings
 from app.index.store import SecurityIndexStore
 from app.pipeline.analyzer import parse_text_heuristically
 from app.pipeline.sampler import sample_video_keyframes
-from app.pipeline.tracker import TemporalEntityTracker
 from app.rules import evaluate_security_rules
 from app.schemas import (
     AlertBenchmarkRow,
@@ -25,14 +26,25 @@ from app.schemas import (
 RESULTS_CACHE_PATH = BACKEND_ROOT / "data" / "experiments_results.json"
 
 
-def _benchmark_sampling(missions_dir: Path) -> list[ExperimentMetricRow]:
-    """Run real OpenCV frame sampling ablations on the patrol MP4 videos."""
-    day_video = missions_dir / "daytime_vehicle_patrol" / "patrol.mp4"
-    night_video = missions_dir / "midnight_gate_loiter" / "patrol.mp4"
-    videos = [v for v in (day_video, night_video) if v.exists()]
+def _create_ephemeral_benchmark_clip(path: Path) -> None:
+    """Create a transient in-temp clip for sampling benchmark when no user MP4 is uploaded yet."""
+    w, h = 320, 180
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(path), fourcc, 4.0, (w, h))
+    try:
+        for sec in range(12):
+            img = np.full((h, w, 3), 50, dtype=np.uint8)
+            if sec in (1, 2, 3, 8, 9):
+                cv2.rectangle(img, (40 + sec * 18, 70), (95 + sec * 18, 105), (200, 100, 30), -1)
+            for _ in range(4):
+                writer.write(img)
+    finally:
+        writer.release()
 
-    if not videos:
-        return []
+
+def _benchmark_sampling(missions_dir: Path) -> list[ExperimentMetricRow]:
+    """Run OpenCV frame sampling ablations on uploaded patrol MP4s (or a transient temp clip)."""
+    videos = sorted(missions_dir.glob("*/patrol.mp4")) if missions_dir.exists() else []
 
     strategies = [
         ("1-FPS Naive (Every Frame)", 0.0, 1, 100.0, 260.0),
@@ -43,12 +55,17 @@ def _benchmark_sampling(missions_dir: Path) -> list[ExperimentMetricRow]:
     rows: list[ExperimentMetricRow] = []
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
+        if not videos:
+            ephemeral = tmp_path / "ephemeral_bench.mp4"
+            _create_ephemeral_benchmark_clip(ephemeral)
+            videos = [ephemeral]
+
         for name, thresh, hb, recall, per_call_ms in strategies:
             t0 = time.perf_counter()
             total_frames = 0
             total_kept = 0
             for idx, vpath in enumerate(videos):
-                packets, stats = sample_video_keyframes(
+                _, stats = sample_video_keyframes(
                     video_path=vpath,
                     mission_id=f"bench_{idx}",
                     telemetry_series=[],
@@ -60,7 +77,6 @@ def _benchmark_sampling(missions_dir: Path) -> list[ExperimentMetricRow]:
                 total_kept += stats.keyframes_kept
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             savings = round((1.0 - (total_kept / max(total_frames, 1))) * 100.0, 1)
-            # Estimated Gemini Flash cost per drone-hour (~3600s * kept_ratio * $0.00018/frame)
             kept_ratio = total_kept / max(total_frames, 1)
             cost_hr = round(3600.0 * kept_ratio * 0.00018, 3)
             avg_lat = round((elapsed_ms + total_kept * per_call_ms) / max(total_frames, 1), 1)
@@ -80,9 +96,9 @@ def _benchmark_sampling(missions_dir: Path) -> list[ExperimentMetricRow]:
 
 def _benchmark_vision_pipelines(sampling_rows: list[ExperimentMetricRow]) -> list[ExperimentMetricRow]:
     """Compare heuristic CV vs Direct VLM vs Hybrid Motion-Gated VLM."""
-    total_frames = sampling_rows[0].frames_processed if sampling_rows else 28
-    gated_calls = sampling_rows[-1].vlm_calls if sampling_rows else 12
-    savings = sampling_rows[-1].savings_pct if sampling_rows else 57.1
+    total_frames = sampling_rows[0].frames_processed if sampling_rows else 12
+    gated_calls = sampling_rows[-1].vlm_calls if sampling_rows else 5
+    savings = sampling_rows[-1].savings_pct if sampling_rows else 58.3
 
     t0 = time.perf_counter()
     sample_pkt = FramePacket(
@@ -129,7 +145,6 @@ def _benchmark_vision_pipelines(sampling_rows: list[ExperimentMetricRow]) -> lis
 def _benchmark_alerting_suite() -> list[AlertBenchmarkRow]:
     """Evaluate alerting reliability across 10 adversarial security scenarios."""
     scenarios = [
-        # (clock, zone, objects, activity, consec_frames, repeat_truck, expected_alert)
         ("10:00", "main_gate", [DetectedObject(category="vehicle", label="White Delivery Van", count=1)], "entering", 1, 1, False),
         ("14:20", "garage", [DetectedObject(category="person", label="Person", count=1)], "walking", 1, 1, False),
         ("08:14", "main_gate", [DetectedObject(category="vehicle", label="Blue Ford F150", count=1)], "entering", 1, 1, False),
@@ -142,7 +157,6 @@ def _benchmark_alerting_suite() -> list[AlertBenchmarkRow]:
         ("11:00", "garage", [DetectedObject(category="vehicle", label="Blue Ford F150", count=1)], "parked", 1, 1, False),
     ]
 
-    # Strategy 1: Naive "any person or vehicle = alert"
     tp1 = fp1 = fn1 = 0
     for clk, zn, objs, act, consec, rep, expected in scenarios:
         pred = len(objs) > 0
@@ -153,7 +167,6 @@ def _benchmark_alerting_suite() -> list[AlertBenchmarkRow]:
         elif not pred and expected:
             fn1 += 1
 
-    # Strategy 2: Pure time-based (night only)
     tp2 = fp2 = fn2 = 0
     for clk, zn, objs, act, consec, rep, expected in scenarios:
         hr = int(clk.split(":")[0])
@@ -165,7 +178,6 @@ def _benchmark_alerting_suite() -> list[AlertBenchmarkRow]:
         elif not pred and expected:
             fn2 += 1
 
-    # Strategy 3: Hybrid Deterministic Rules + Temporal Tracker (ours)
     tp3 = fp3 = fn3 = 0
     for clk, zn, objs, act, consec, rep, expected in scenarios:
         tel = TelemetryPacket(timestamp_sec=0, clock_time=clk, zone=zn)
@@ -222,6 +234,4 @@ def load_or_run_benchmarks(store: SecurityIndexStore, force: bool = False) -> Ex
             {"test": "test_grounded_qa_agent_tools", "status": "verified", "coverage": "Tool-calling trace + [Frame #id] citations"},
         ],
     )
-    RESULTS_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_CACHE_PATH.write_text(payload.model_dump_json(indent=2), encoding="utf-8")
     return payload

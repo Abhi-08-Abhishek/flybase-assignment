@@ -46,6 +46,15 @@ export const api = {
     ),
   listMissions: () => apiFetch<MissionInfo[]>("/api/missions"),
   getMission: (id: string) => apiFetch<MissionDetail>(`/api/missions/${encodeURIComponent(id)}`),
+  createSimulator: (title?: string) =>
+    apiFetch<MissionDetail>(
+      `/api/missions/simulator${title ? `?title=${encodeURIComponent(title)}` : ""}`,
+      { method: "POST" }
+    ),
+  deleteMission: (id: string) =>
+    apiFetch<{ status: string; mission_id: string }>(`/api/missions/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
   injectEvent: (missionId: string, body: InjectEventRequest) =>
     apiFetch<InjectEventResponse>(`/api/missions/${encodeURIComponent(missionId)}/inject`, {
       method: "POST",

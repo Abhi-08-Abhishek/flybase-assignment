@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -34,7 +35,6 @@ from .schemas import (
     SearchResponse,
     TelemetryPacket,
 )
-from .seed import seed_default_missions
 
 
 store = SecurityIndexStore(settings.resolved_db_path)
@@ -43,7 +43,6 @@ store = SecurityIndexStore(settings.resolved_db_path)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings.resolved_missions_dir.mkdir(parents=True, exist_ok=True)
-    seed_default_missions(store, settings.resolved_missions_dir)
     yield
 
 
@@ -91,6 +90,36 @@ def get_mission(mission_id: str) -> MissionDetail:
     if detail is None:
         raise HTTPException(status_code=404, detail="Mission not found")
     return detail
+
+
+@app.post("/api/missions/simulator", response_model=MissionDetail)
+def create_simulator_mission(title: str = "Live Telemetry & Text Simulator") -> MissionDetail:
+    mission_id = f"sim_{uuid.uuid4().hex[:8]}"
+    return store.save_mission(
+        mission=MissionInfo(
+            id=mission_id,
+            title=title,
+            source_type="simulator",
+            one_line_summary="Simulator session initialized. Inject telemetry + frame events to begin analysis.",
+            video_url=None,
+            total_frames=0,
+            keyframes_analyzed=0,
+            vlm_savings_pct=0.0,
+            alert_count=0,
+            created_at=store.now_iso(),
+        ),
+        frames=[],
+        alerts=[],
+        entities=[],
+    )
+
+
+@app.delete("/api/missions/{mission_id}")
+def delete_mission(mission_id: str) -> dict[str, str]:
+    if not store.delete_mission(mission_id):
+        raise HTTPException(status_code=404, detail="Mission not found")
+    shutil.rmtree(settings.resolved_missions_dir / mission_id, ignore_errors=True)
+    return {"status": "deleted", "mission_id": mission_id}
 
 
 @app.post("/api/missions/upload", response_model=MissionDetail)

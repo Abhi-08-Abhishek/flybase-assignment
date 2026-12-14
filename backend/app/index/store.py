@@ -616,6 +616,12 @@ class SecurityIndexStore:
                 for fid in ordered[:limit]
             ]
 
+    def delete_mission(self, mission_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM missions WHERE id = ?", (mission_id,))
+            conn.execute("DELETE FROM frames_fts WHERE mission_id = ?", (mission_id,))
+            return cur.rowcount > 0
+
     @staticmethod
     def now_iso() -> str:
         return datetime.now(timezone.utc).isoformat()

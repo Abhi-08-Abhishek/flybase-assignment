@@ -11,9 +11,9 @@ import { Select } from "./ui/Select";
 interface EventInjectorModalProps {
   open: boolean;
   mode: "inject" | "upload";
-  missionId: string;
+  missionId: string | null;
   onClose: () => void;
-  onInjected: (res: InjectEventResponse) => void;
+  onInjected: (res: InjectEventResponse, createdMission?: MissionDetail) => void;
   onUploaded: (mission: MissionDetail) => void;
 }
 
@@ -54,7 +54,13 @@ export function EventInjectorModal({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await api.injectEvent(missionId, {
+      let targetId = missionId;
+      let createdMission: MissionDetail | undefined;
+      if (!targetId) {
+        createdMission = await api.createSimulator();
+        targetId = createdMission.mission.id;
+      }
+      const res = await api.injectEvent(targetId, {
         frame_description: desc,
         clock_time: clock,
         zone,
@@ -62,7 +68,7 @@ export function EventInjectorModal({
         battery_pct: Number(battery) || 85,
         drone_mode: "SIMULATOR",
       });
-      onInjected(res);
+      onInjected(res, createdMission);
       alert.success(
         res.alerts.length > 0
           ? `Injected frame & raised ${res.alerts.length} alert(s).`

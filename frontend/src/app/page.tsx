@@ -7,6 +7,7 @@ import {
   Cpu,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Upload,
   Zap,
 } from "lucide-react";
@@ -17,7 +18,7 @@ import { IntelligencePanels } from "@/components/IntelligencePanels";
 import { QAChatPanel } from "@/components/QAChatPanel";
 import { VideoTelemetryHud } from "@/components/VideoTelemetryHud";
 import { useFeedback } from "@/components/ui/FeedbackProvider";
-import { StatusPill } from "@/components/ui/Primitives";
+import { IconButton, StatusPill } from "@/components/ui/Primitives";
 import { Select } from "@/components/ui/Select";
 import type {
   AlertIncident,
@@ -28,7 +29,7 @@ import type {
 } from "@/types/mission";
 
 export default function SecurityWorkbenchPage() {
-  const { alert } = useFeedback();
+  const { alert, confirm } = useFeedback();
   const [missions, setMissions] = useState<MissionInfo[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [detail, setDetail] = useState<MissionDetail | null>(null);
@@ -138,7 +139,29 @@ export default function SecurityWorkbenchPage() {
     };
   };
 
-  const handleInjected = (res: InjectEventResponse) => {
+  const handleInjected = (res: InjectEventResponse, createdMission?: MissionDetail) => {
+    if (createdMission) {
+      const nextFrames = [res.frame];
+      const nextAlerts = res.alerts;
+      const updatedMission: MissionInfo = {
+        ...createdMission.mission,
+        total_frames: 1,
+        keyframes_analyzed: 1,
+        alert_count: nextAlerts.length,
+        one_line_summary: res.one_line_summary,
+      };
+      setMissions((prev) => [updatedMission, ...prev]);
+      setSelectedId(updatedMission.id);
+      setDetail({
+        mission: updatedMission,
+        frames: nextFrames,
+        alerts: nextAlerts,
+        entities: res.entities,
+      });
+      setActiveIndex(0);
+      return;
+    }
+
     setDetail((prev) => {
       if (!prev) return prev;
       const nextFrames = [...prev.frames, res.frame];
@@ -157,6 +180,32 @@ export default function SecurityWorkbenchPage() {
         entities: res.entities,
       };
     });
+  };
+
+  const handleDeleteCurrent = async () => {
+    if (!detail) return;
+    const ok = await confirm({
+      title: "Delete Patrol Mission",
+      description: `Remove "${detail.mission.title}" and its indexed frames from the workspace?`,
+      confirmLabel: "Delete Mission",
+      tone: "rose",
+    });
+    if (!ok) return;
+    try {
+      await api.deleteMission(detail.mission.id);
+      const remaining = missions.filter((m) => m.id !== detail.mission.id);
+      setMissions(remaining);
+      if (remaining.length > 0) {
+        setSelectedId(remaining[0].id);
+        await loadMission(remaining[0].id);
+      } else {
+        setSelectedId("");
+        setDetail(null);
+      }
+      alert.success("Mission removed.");
+    } catch (err) {
+      alert.error(err instanceof Error ? err.message : "Delete failed", "Delete Error");
+    }
   };
 
   const handleUploaded = (uploaded: MissionDetail) => {
@@ -194,13 +243,21 @@ export default function SecurityWorkbenchPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           {missions.length > 0 && (
-            <Select
-              ariaLabel="Select patrol mission"
-              value={selectedId}
-              onValueChange={(v) => void handleSelectMission(v)}
-              options={missions.map((m) => ({ value: m.id, label: m.title }))}
-              className="w-64"
-            />
+            <div className="flex items-center gap-1">
+              <Select
+                ariaLabel="Select patrol mission"
+                value={selectedId}
+                onValueChange={(v) => void handleSelectMission(v)}
+                options={missions.map((m) => ({ value: m.id, label: m.title }))}
+                className="w-64"
+              />
+              <IconButton
+                icon={Trash2}
+                label="Delete selected mission"
+                tone="rose"
+                onClick={() => void handleDeleteCurrent()}
+              />
+            </div>
           )}
 
           <button
@@ -209,7 +266,6 @@ export default function SecurityWorkbenchPage() {
               setModalMode("inject");
               setModalOpen(true);
             }}
-            disabled={!detail}
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             <Zap className="h-3.5 w-3.5 text-amber-500" />
@@ -240,11 +296,48 @@ export default function SecurityWorkbenchPage() {
 
       {/* Main Scrollable Workbench */}
       <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-        {loading || !detail ? (
+        {loading ? (
           <div className="grid gap-4 lg:grid-cols-12">
             <div className="h-80 animate-pulse rounded-xl border border-slate-200 bg-white lg:col-span-5" />
             <div className="h-80 animate-pulse rounded-xl border border-slate-200 bg-white lg:col-span-4" />
             <div className="h-80 animate-pulse rounded-xl border border-slate-200 bg-white lg:col-span-3" />
+          </div>
+        ) : !detail ? (
+          <div className="mx-auto mt-10 max-w-xl rounded-xl border border-slate-200 bg-white p-8 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-md border border-blue-200 bg-blue-50 text-blue-700">
+              <Upload className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-[15px] font-semibold text-slate-900">
+              No Drone Patrol Missions Indexed Yet
+            </h2>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-600">
+              Upload a drone patrol MP4 video to run OpenCV keyframe gating, Gemini VLM analysis,
+              cross-frame entity tracking, and hybrid FTS5 indexing — or start a live simulator event.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setModalMode("upload");
+                  setModalOpen(true);
+                }}
+                className="bg-primary-btn inline-flex h-9 items-center gap-2 rounded-md border px-4 text-[12.5px] font-medium cursor-pointer"
+              >
+                <Upload className="h-4 w-4" />
+                Upload Patrol MP4
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalMode("inject");
+                  setModalOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-[12.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Zap className="h-4 w-4 text-amber-500" />
+                Inject Simulated Frame
+              </button>
+            </div>
           </div>
         ) : (
           <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
@@ -320,16 +413,14 @@ export default function SecurityWorkbenchPage() {
         )}
       </main>
 
-      {detail && (
-        <EventInjectorModal
-          open={modalOpen}
-          mode={modalMode}
-          missionId={detail.mission.id}
-          onClose={() => setModalOpen(false)}
-          onInjected={handleInjected}
-          onUploaded={handleUploaded}
-        />
-      )}
+      <EventInjectorModal
+        open={modalOpen}
+        mode={modalMode}
+        missionId={detail?.mission.id ?? null}
+        onClose={() => setModalOpen(false)}
+        onInjected={handleInjected}
+        onUploaded={handleUploaded}
+      />
     </div>
   );
 }
