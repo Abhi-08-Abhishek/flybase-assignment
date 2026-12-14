@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -25,11 +26,15 @@ class Settings(BaseSettings):
 
     @property
     def resolved_db_path(self) -> Path:
+        if os.environ.get("VERCEL") and self.db_path == "data/security_analyst.db":
+            return Path("/tmp/flytbase_data/security_analyst.db")
         p = Path(self.db_path)
         return p if p.is_absolute() else BACKEND_ROOT / p
 
     @property
     def resolved_missions_dir(self) -> Path:
+        if os.environ.get("VERCEL") and self.missions_dir == "data/missions":
+            return Path("/tmp/flytbase_data/missions")
         p = Path(self.missions_dir)
         return p if p.is_absolute() else BACKEND_ROOT / p
 
