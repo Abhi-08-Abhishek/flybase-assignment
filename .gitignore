@@ -5,16 +5,22 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+*.egg-info/
 
-# Node
+# Node / Next.js
 node_modules/
+.next/
+out/
 dist/
+next-env.d.ts
 
-# Secrets & local runtime DBs
+# Secrets & generated runtime data
 .env
 .env.*
+!.env.example
 *.db
 *.sqlite3
+backend/data/missions/
 
 # OS
 .DS_Store
