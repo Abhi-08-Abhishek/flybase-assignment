@@ -227,7 +227,7 @@ def inject_event(mission_id: str, req: InjectEventRequest) -> InjectEventRespons
         repeat_counts=repeat_counts,
         consecutive_person_frames=consec_person,
         context_summary=ctx,
-        use_llm_sop=False,
+        use_llm_sop=bool(settings.gemini_api_key.strip()),
     )
     updated_summary = generate_mission_summary(
         detail.mission.title,

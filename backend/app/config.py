@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str = ""
-    gemini_vlm_model: str = "gemini-2.5-flash"
+    gemini_vlm_model: str = "gemini-3.5-flash-lite"
     gemini_embed_model: str = "gemini-embedding-001"
     motion_threshold: float = 0.045
     heartbeat_sec: int = 8

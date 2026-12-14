@@ -146,11 +146,11 @@ def answer_mission_question(
                 "Always call the appropriate tool(s) before answering. Cite exact frames like [Frame #id @ clock_time] "
                 "and never invent objects or timestamps not returned by tools."
             )
-            response = client.models.generate_content(
+            chat = client.chats.create(
                 model=settings.gemini_vlm_model,
-                contents=f"{system_prompt}\n\nOperator question: {question}",
                 config=types.GenerateContentConfig(
                     temperature=0.1,
+                    system_instruction=system_prompt,
                     tools=[
                         query_frames_by_object,
                         query_frames_by_time,
@@ -159,6 +159,7 @@ def answer_mission_question(
                     ],
                 ),
             )
+            response = chat.send_message(f"Operator question: {question}")
             answer_text = (response.text or "").strip()
             if answer_text:
                 return QAResponse(
