@@ -25,7 +25,7 @@ COPY --from=frontend-builder /build/frontend/out /app/frontend/out
 # Pre-seed missions DB and benchmark results for zero cold-start latency
 RUN python -c "from app.config import settings; from app.index.store import SecurityIndexStore; from app.seed import seed_default_missions; from experiments.run_benchmarks import load_or_run_benchmarks; s = SecurityIndexStore(settings.resolved_db_path); seed_default_missions(s, settings.resolved_missions_dir); load_or_run_benchmarks(s, force=True)"
 
-ENV PORT=8000
-EXPOSE 8000
+ENV PORT=9005
+EXPOSE 9005
 
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-9005}"]

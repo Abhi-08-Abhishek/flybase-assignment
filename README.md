@@ -28,7 +28,7 @@ Autonomous **Drone Security Analyst** workbench built with **Python (FastAPI + O
 cd backend
 .\.venv\Scripts\Activate.ps1
 Copy-Item .env.example .env   # Optional: add GEMINI_API_KEY for live VLM inference
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 9005
 ```
 
 Run backend tests:
@@ -42,17 +42,17 @@ cd backend
 cd frontend
 npm run dev
 ```
-Open `http://localhost:3000`.
+Open `http://localhost:3005`.
 
 ---
 
 ## Single-Container Production Deploy (Render / Railway / HF Spaces)
 
-The root [Dockerfile](Dockerfile) builds the Next.js TypeScript app (`output: 'export'`) and mounts it inside FastAPI on one port (`8000` or `$PORT`), pre-seeding the sample missions and benchmarks at build time:
+The root [Dockerfile](Dockerfile) builds the Next.js TypeScript app (`output: 'export'`) and mounts it inside FastAPI on one port (`9005` or `$PORT`), pre-seeding the sample missions and benchmarks at build time:
 
 ```bash
 docker build -t flytbase-security-analyst .
-docker run -p 8000:8000 -e GEMINI_API_KEY=your_key flytbase-security-analyst
+docker run -p 9005:9005 -e GEMINI_API_KEY=your_key flytbase-security-analyst
 ```
 
 ---

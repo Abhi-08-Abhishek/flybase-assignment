@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     motion_threshold: float = 0.045
     heartbeat_sec: int = 8
     loiter_consecutive_frames: int = 3
-    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    cors_origins: str = "http://localhost:3005,http://127.0.0.1:3005"
     db_path: str = "data/security_analyst.db"
     missions_dir: str = "data/missions"
     frontend_export_dir: str = "../frontend/out"

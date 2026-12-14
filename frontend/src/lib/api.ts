@@ -11,8 +11,8 @@ import type {
 
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ??
-  (typeof window !== "undefined" && window.location.port === "3000"
-    ? "http://localhost:8000"
+  (typeof window !== "undefined" && window.location.port === "3005"
+    ? "http://localhost:9005"
     : "");
 
 export function mediaUrl(path: string | null | undefined): string | null {

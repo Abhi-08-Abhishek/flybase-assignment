@@ -4,8 +4,8 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "9005:9005"
     env_file:
       - backend/.env
     environment:
-      - PORT=8000
+      - PORT=9005
