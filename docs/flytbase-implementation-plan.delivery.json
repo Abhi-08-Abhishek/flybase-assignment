@@ -1,28 +1,28 @@
 {
   "schemaVersion": 1,
-  "receiptId": "0e736086-14d5-4ea7-9a26-8cead7eac39d",
+  "receiptId": "50299067-2ca2-4fd8-be53-be9e26c7988f",
   "status": "current",
   "command": "deliver",
   "type": "explainer",
   "input": "D:\\AI ML learning\\flybase assign\\.archify\\explainer-flytbase-plan-20261214-155500\\candidate.archify.md",
   "output": "D:\\AI ML learning\\flybase assign\\docs\\flytbase-implementation-plan.html",
   "specification": {
-    "sha256": "85682c5c91fbc21e6a7409145a36d7f3ab7e4be288f82d1c1e595af05adf1edf",
-    "bytes": 9459
+    "sha256": "66c7d2bb63a480b2d8174394b8f64fad9a903635fa34e0d5599d0263871be050",
+    "bytes": 9491
   },
   "artifact": {
-    "sha256": "46d0c226e421112d8a43be73003bb02852dee5a46edac4eb1ae3ae1a0d4a34c5",
-    "bytes": 1545532
+    "sha256": "bb0e764b3bbfa85d2a91f12112b12695ec8f7282c48c604b6126b55afa3a4fb6",
+    "bytes": 1545693
   },
   "explainer": {
-    "preparedSha256": "d4ae57d5cb9f19c3bbb58d8b291c899b2396069b43ef3d487425fcca3d3e07dc",
+    "preparedSha256": "1b68d744ae3e6f8d9c0eac7c7a4868e12813a438eca48e03c5fea3e30942f256",
     "dependencies": [
       {
         "kind": "diagram-spec",
         "id": "build-workflow",
         "inline": true,
-        "sha256": "98341ee1f44b71e52e14f4fa69a4b2479ae58368070e330f09f7cd7be067645d",
-        "bytes": 1588
+        "sha256": "c091e9b7f35925f00518fb396a265cf43a5d593b158b8d54ef13865834e911ba",
+        "bytes": 1590
       },
       {
         "kind": "diagram-spec",

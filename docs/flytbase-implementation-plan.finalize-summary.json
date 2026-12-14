@@ -7,13 +7,13 @@
   "quality": "showcase",
   "specification": {
     "path": "D:\\AI ML learning\\flybase assign\\.archify\\explainer-flytbase-plan-20261214-155500\\candidate.archify.md",
-    "sha256": "85682c5c91fbc21e6a7409145a36d7f3ab7e4be288f82d1c1e595af05adf1edf",
-    "bytes": 9459
+    "sha256": "66c7d2bb63a480b2d8174394b8f64fad9a903635fa34e0d5599d0263871be050",
+    "bytes": 9491
   },
   "artifact": {
     "path": "D:\\AI ML learning\\flybase assign\\docs\\flytbase-implementation-plan.html",
-    "sha256": "46d0c226e421112d8a43be73003bb02852dee5a46edac4eb1ae3ae1a0d4a34c5",
-    "bytes": 1545532
+    "sha256": "bb0e764b3bbfa85d2a91f12112b12695ec8f7282c48c604b6126b55afa3a4fb6",
+    "bytes": 1545693
   },
   "gates": {
     "validate": "pass",
@@ -31,8 +31,18 @@
     "receipt": "D:\\AI ML learning\\flybase assign\\docs\\flytbase-implementation-plan.finalize.json",
     "summaryReceipt": "D:\\AI ML learning\\flybase assign\\docs\\flytbase-implementation-plan.finalize-summary.json"
   },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-14T10:21:04.036Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
   "visualReview": "not-requested",
-  "durationMs": 17072,
+  "durationMs": 7156,
   "browserCheck": {
     "requested": false,
     "ran": false

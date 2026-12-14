@@ -1,6 +1,6 @@
 # FlytBase Drone Security Agent: Complete Build Plan
 
-Build a dual-mode Drone Security Analyst prototype that pairs OpenCV keyframe filtering, VLM scene understanding, and deterministic security rules. A SQLite FTS5 plus vector frame index powers the live React and FastAPI workbench.
+Build a dual-mode Drone Security Analyst prototype that pairs OpenCV keyframe filtering, VLM scene understanding, and deterministic security rules. A SQLite FTS5 plus vector frame index powers the live Next.js and FastAPI workbench.
 
 - **Dual-mode ingestion**: Processes real MP4 patrol clips with synchronized telemetry and live text-telemetry scenario injection.
 - **Cross-frame reasoning**: Tracks recurring entities across the whole video and measures zone loitering dwell time.
@@ -28,7 +28,7 @@ Build a dual-mode Drone Security Analyst prototype that pairs OpenCV keyframe fi
 | data > pipeline | FramePacket schema | emphasis |
 | pipeline > index | detections + alerts | emphasis |
 | index > verify | pytest + metrics | |
-| verify > dashboard | FastAPI + React | emphasis |
+| verify > dashboard | FastAPI + Next.js | emphasis |
 | dashboard > submit | live URL | |
 
 @steps id=build-steps
@@ -37,7 +37,7 @@ Build a dual-mode Drone Security Analyst prototype that pairs OpenCV keyframe fi
 | step-pipeline | Build vision & tracker | Implement OpenCV motion keyframe gating, Gemini Flash JSON captioning, repeat entity tracking, and loitering dwell logic. | build-workflow | pipeline |
 | step-index | Build hybrid index | Store frames, detections, alerts, and embeddings in SQLite FTS5 for sub-50 ms time, object, and semantic queries. | build-workflow | index |
 | step-verify | Run tests & ablations | Execute pytest cases for truck logging and midnight alerts, then benchmark 1-FPS VLM against motion-gated VLM. | build-workflow | verify |
-| step-dashboard | Build UI & deploy | Ship the React dashboard with telemetry HUD, one-sentence summary, searchable index, Q&A chat, and Docker hosting. | build-workflow | dashboard |
+| step-dashboard | Build UI & deploy | Ship the Next.js TypeScript dashboard with telemetry HUD, one-sentence summary, searchable index, Q&A chat, and hosting. | build-workflow | dashboard |
 | step-submit | Report & 7m video | Export diagrams into the PDF report and record a five-to-eight-minute voiceover covering demo and prompt workflow. | build-workflow | submit |
 
 ## How does the runtime pipeline process frames and questions? {#runtime-flow}
@@ -101,8 +101,8 @@ Every `FrameEvent` links to its parent `Mission` and stores raw telemetry (`zone
 | Backend API | `FastAPI` on Python 3.11+ {good:Fast async} | Typed Pydantic schemas, SSE streaming, and OpenCV compatibility in one runtime. |
 | Vision & LLM | `Gemini 2.5 Flash` + OpenCV {good:Low cost} | Native multimodal video or image reasoning with structured JSON and tool-calling Q&A. |
 | Indexing | `SQLite FTS5` + NumPy vectors {good:Zero ops} | Single-file persistence supporting SQL time ranges, keyword FTS, and cosine search. |
-| Frontend UI | `React` + Vite + Tailwind | Crisp drone operations workbench served straight from FastAPI as static files. |
-| Hosting | Docker on Render or HF Spaces {caution:Check sleep} | Single container avoids CORS issues; pre-cached missions load even offline. |
+| Frontend UI | `Next.js` App Router (`TypeScript`) | Typed drone operations workbench with Tailwind CSS and clean SSE client hooks. |
+| Hosting | Vercel + Render or FastAPI Docker {caution:Check sleep} | Deploy Next.js static/SSR cleanly with pre-cached missions for zero-downtime demos. |
 
 | Decision | Baseline Option | Chosen Hybrid Approach |
 | --- | --- | --- |

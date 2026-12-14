@@ -33,8 +33,8 @@ This repository contains the architecture, C4 diagrams, tech stack rationale, st
 | **Vision & Sampling** | OpenCV (`opencv-python-headless`) | Motion / histogram delta keyframe gatekeeper (~75% fewer VLM calls) |
 | **AI Reasoning** | Gemini 2.5 Flash (`google-genai`) | Structured JSON frame descriptions, 1-sentence summary, grounded Q&A |
 | **Frame Index** | SQLite FTS5 + NumPy embeddings | Sub-50ms time-range, object keyword, and semantic queries |
-| **Frontend** | React + Vite + Tailwind | Drone Ops Workbench (telemetry HUD, logs, alerts, frame search, Q&A) |
-| **Packaging** | Single Docker container | Serves built SPA + FastAPI + pre-cached mission DB (zero cold-start failure) |
+| **Frontend** | Next.js (App Router) · TypeScript · Tailwind | Drone Ops Workbench (telemetry HUD, logs, alerts, frame search, Q&A) |
+| **Packaging** | FastAPI Docker + Next.js (`output: 'export'` or Vercel) | Serves pre-cached mission DB + live API with zero cold-start failures |
 
 ## Repository Structure
 

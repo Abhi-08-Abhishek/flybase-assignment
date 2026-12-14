@@ -1,149 +1,200 @@
-# FlytBase Drone Security Analyst Agent — Detailed Implementation Plan
+# FlytBase Drone Security Analyst Agent — Detailed Implementation Plan (Python + Next.js TS)
 
-> **Goal:** Deliver a reliable, experiment-backed, live-deployed Drone Security Analyst prototype, technical report, and 5–8 minute voiceover walkthrough within the 2-day assignment window.
+> **Stack:** Python 3.11+ (`FastAPI` + `OpenCV` + `SQLite FTS5` + `google-genai` + `pytest`) & **Next.js App Router (`TypeScript` + `Tailwind CSS`)**
+> **Architecture Visuals:** [C4 Context](diagrams/c4-context.html) · [C4 Containers](diagrams/c4-containers.html) · [C4 Components](diagrams/c4-components.html) · [Interactive Explainer](flytbase-implementation-plan.html)
 
 ---
 
 ## 1. Assignment Rubric Alignment
 
-FlytBase evaluators **do not review code** — they evaluate the **live deployed app**, the **written report**, and the **5–8 minute voiceover video**:
+FlytBase evaluators **do not review source code** — they judge only the **live deployed app**, the **written report**, and the **5–8 minute voiceover video**:
 
-| Criterion | Weight | How This Plan Wins It |
+| Criterion | Weight | How This Build Wins It |
 | :--- | :---: | :--- |
-| **Experimentation & Innovation** | **30%** | Run & log 3 real ablations (1-FPS vs. OpenCV motion gatekeeper, CLIP/heuristic vs. VLM vs. hybrid, pure LLM vs. rules+LLM). |
-| **Correctness & Model Performance** | **25%** | Schema-enforced VLM JSON detections + deterministic critical policy rules + actionable drone SOP recommendations. |
-| **Reasoning & Scalability** | **25%** | Whole-video `EntityTrack` (repeat sightings, zone dwell loitering) + concrete edge-to-cloud scaling math for 100+ drones. |
-| **Documentation & Process** | **20%** | C4 diagrams, Archify explainer, automated `pytest` evidence, exact prompt logs, and 20% video walkthrough of IDE/terminal workflow. |
+| **Experimentation & Innovation** | **30%** | Benchmark 3 real ablations with logged metrics: (1) 1-FPS vs. OpenCV motion gatekeeper, (2) heuristic/CLIP vs. VLM vs. hybrid, (3) pure LLM alerting vs. deterministic rules + LLM context. |
+| **Correctness & Model Performance** | **25%** | Schema-enforced VLM JSON descriptions + deterministic critical policy rules + actionable drone SOP recommendations. |
+| **Reasoning & Scalability** | **25%** | Whole-video `EntityTrack` (repeat sightings like *"Blue Ford F150 entered twice"*, zone dwell loitering) + concrete scaling math for 100 docked drones. |
+| **Documentation & Process** | **20%** | C4 diagrams, `pytest` proof, exact AI prompts used, and a 5–8 min video (~80% live demo, ~20% IDE/prompt workflow). |
 
 ---
 
-## 2. Feature Specification
+## 2. Monorepo Folder Structure
 
-### Value to a Property Owner
-A docked security drone patrols fixed property zones daily, turning raw video and telemetry into **instant threat alerts with actionable recommendations** and a **searchable, conversational frame memory** — eliminating manual footage scrubbing.
-
-### Core Requirements
-1. **Dual-Mode Ingestion (Video + Telemetry Fusion):** Process real MP4 patrol clips with synchronized telemetry JSON *and* live text-frame + telemetry scenario injection.
-2. **Cross-Frame Reasoning & Hybrid Alerting:** Track recurring vehicles/people across the entire patrol (`"Blue Ford F150 entered twice today"`), compute zone dwell time (`"Person loitering at main gate, 00:01"`), and combine hard security rules with LLM action recommendations.
-3. **Frame-by-Frame Hybrid Indexing & Q&A:** Index every keyframe by timestamp, zone, objects, and semantic embedding so operators can filter (`"show all truck events"`) or ask follow-up questions (`"What objects were in the video?"`) grounded in exact frame IDs.
-
----
-
-## 3. C4 Architecture
-
-### Level 1 — System Context
-![C4 Context Diagram](diagrams/c4-context.svg)
-- **Property Owner / Guard:** Views live dashboard, reviews logs/alerts, searches indexed frames, asks Q&A.
-- **Docked Drone & Telemetry:** Emits video frames (real MP4 or simulated text frames) + telemetry (`timestamp_sec`, `zone`, `lat`, `lon`, `altitude_m`, `battery_pct`).
-- **Drone Security Analyst System:** Core application performing gating, VLM analysis, temporal tracking, alerting, and indexing.
-- **Vision & LLM Provider:** External multimodal model (`Gemini 2.5 Flash`) for frame understanding, summary, and tool-calling Q&A.
-- **Security Dispatch / Webhook:** Target sink for `CRITICAL` alerts and SOP recommendations.
-
-### Level 2 — Container Architecture
-![C4 Containers Diagram](diagrams/c4-containers.svg)
-- **Security Ops Workbench (React + Vite + Tailwind):** Built static SPA served by FastAPI.
-- **FastAPI Orchestrator (`:8000`):** REST + SSE endpoints for replay, custom event injection, MP4 upload, search, and Q&A.
-- **Agent & Vision Pipeline:** Python pipeline converting `FramePacket` streams into logs, entity tracks, and alerts.
-- **Hybrid Frame & Event Store (SQLite FTS5 + Vector Index):** Single-file DB storing `missions`, `frame_events`, `frames_fts`, `entity_tracks`, `alert_incidents`, and embedding vectors.
-- **Clip & Keyframe Storage:** Stores pre-loaded patrol clips, uploaded MP4s, and extracted JPEG thumbnails.
-
-### Level 3 — Agent & Vision Pipeline Components
-![C4 Components Diagram](diagrams/c4-components.svg)
-1. **Dual-Mode Input Adapter:** Normalizes either decoded MP4 frames or simulated text+telemetry into uniform `FramePacket` objects.
-2. **Keyframe Gatekeeper:** Computes OpenCV pixel-diff / histogram delta vs. last analyzed keyframe; skips static scenes unless telemetry zone changed.
-3. **VLM Scene Analyzer:** Calls Gemini Flash with strict JSON schema `{ caption, objects: [{type, color, label, count}], activity }`.
-4. **Temporal Entity Tracker:** Maintains cross-frame mission state (repeat vehicle counts, consecutive-frame loitering dwell per zone).
-5. **Hybrid Policy & Alert Engine:** Evaluates deterministic rules (after-hours `00:00–05:00` person, loitering $\ge 3$ frames / $\ge 30\text{s}$, restricted altitude/zone) + LLM contextual severity & operator SOP recommendation.
-6. **Hybrid Index Writer:** Inserts frame, telemetry, entities, FTS5 tokens, and text embedding into SQLite.
-7. **Grounded Q&A & Summary Agent:** Uses tool-calling (`query_by_time`, `query_by_object`, `get_alerts`, `get_entity_history`) to synthesize the 1-sentence summary and answer follow-up questions with frame citations.
-
----
-
-## 4. Tech Stack & Rationale
-
-| Layer | Technology | Why Chosen | Alternative Rejected |
-| :--- | :--- | :--- | :--- |
-| **Backend** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2 | Native async + SSE streaming, clean OpenAPI schemas, seamless OpenCV/ML interop | Flask (no async SSE), Node (weaker OpenCV/Python ML tooling) |
-| **Vision / LLM** | `google-genai` (`Gemini 2.5 Flash`) + OpenCV | Fast multimodal inference, native structured JSON output, low cost, tool-calling | Pure BLIP/CLIP (weak complex scene reasoning), GPT-4o (higher latency/cost) |
-| **Storage & Search** | SQLite + FTS5 + NumPy cosine embeddings | Zero external DB infrastructure, deterministic SQL time/zone filters + full-text + semantic search | Postgres+pgvector (overkill for single-container deploy; recommended in Scaling section) |
-| **Frontend** | React, TypeScript, Vite, Tailwind CSS | Production-grade FlytBase-style workbench UX, crisp dark/light telemetry HUD | Streamlit (faster, but less polished layout control for live video/HUD/timeline) |
-| **Deployment** | Single Docker container (Render / HF Spaces / Railway) | Zero CORS headaches, pre-cached sample DB baked in for 100% evaluator uptime | Split frontend/backend free tiers (risk of mismatched sleep/cold starts) |
-
----
-
-## 5. Step-by-Step Build Roadmap & How Each Step Works
-
-### Step 1 — Feature Spec, Data Contracts & Policy Rules (~1 hr)
-- **What we build:** `schemas.py` (`TelemetryPacket`, `FramePacket`, `FrameAnalysis`, `AlertIncident`, `MissionSummary`) and `rules.py`.
-- **How it works:** Defines the canonical event contract shared by both MP4 video mode and text-simulation mode, plus deterministic rule predicates (e.g., `is_night_window(0, 5)`, `loiter_dwell_frames >= 3`, `repeat_entity_threshold >= 2`).
-- **What is needed:** Clear definition of property zones (`main_gate`, `garage`, `perimeter_north`, `loading_bay`) and alert severities (`INFO`, `WARN`, `CRITICAL`).
-
-### Step 2 — Sample Datasets & Interactive Simulator Fixtures (~1.5 hrs)
-- **What we build:** 2–3 curated patrol missions under `data/missions/`:
-  1. `daytime_vehicle_patrol`: Real/synthetic aerial clip + telemetry showing a **Blue Ford F150** entering at `08:14` (Main Gate) and returning at `12:00` (Garage) -> tests cross-frame repeat counting.
-  2. `midnight_gate_loiter`: Nighttime clip + telemetry showing a person lingering near **Main Gate** at `00:01`–`00:04` -> tests midnight loitering alert + SOP recommendation.
-  3. `custom_simulator_sandbox`: Text-frame + telemetry stream presets matching the PDF examples so evaluators can inject events live in 1 click.
-- **How it works:** Each mission bundles `video.mp4` (or frame sequence) + `telemetry.json` indexed by timestamp.
-- **What is needed:** OpenCV + Pillow/FFmpeg (or sample royalty-free/synthetically rendered aerial surveillance clips).
-
-### Step 3 — Core Pipeline: Keyframe Gatekeeper, VLM & Temporal Tracker (~3 hrs)
-- **What we build:** `pipeline/sampler.py`, `pipeline/analyzer.py`, `pipeline/tracker.py`, `pipeline/alerts.py`.
-- **How it works:**
-  1. `sampler.py` reads video frames at 1 FPS, computes normalized grayscale frame diff + histogram delta against the last kept keyframe, and forwards only frames above threshold $\tau$ (or whenever `telemetry.zone` changes).
-  2. `analyzer.py` sends kept keyframes (or text descriptions in simulator mode) to Gemini Flash with structured JSON output.
-  3. `tracker.py` normalizes entity signatures (e.g., `blue ford f150` / `person`) across the mission timeline, increments `seen_count`, and tracks consecutive sightings in the same zone.
-  4. `alerts.py` evaluates deterministic rules first, then asks the LLM for contextual severity justification and a concrete drone recommendation (e.g., *"Hold hover at 15m over Main Gate, activate spotlight, dispatch guard"*).
-- **What is needed:** `GEMINI_API_KEY` in `.env`, `opencv-python-headless`, `google-genai`.
-
-### Step 4 — Hybrid Frame Index & Tool-Calling Q&A Agent (~2 hrs)
-- **What we build:** `index/store.py` and `agent/qa.py`.
-- **How it works:**
-  - `store.py` creates SQLite tables (`missions`, `frame_events`, `entity_tracks`, `alert_incidents`, `frame_embeddings`) and an `FTS5` virtual table (`frames_fts`) synced via triggers.
-  - Queries route to exact SQL time filters (`start_sec..end_sec`), FTS5 keyword match (`"truck"`, `"Ford F150"`), or cosine similarity over frame embeddings for natural-language questions.
-  - `qa.py` exposes 4 read-only Python tools to Gemini (`query_by_time`, `query_by_object`, `get_alerts`, `get_entity_summary`) and forces answers to cite exact `[Frame #id @ HH:MM]`.
-- **What is needed:** Python standard-library `sqlite3` (FTS5 enabled) + `numpy`.
-
-### Step 5 — Automated Tests & 3 Ablation Experiments (~2 hrs)
-- **What we build:** `tests/test_pipeline.py` (`pytest`) + `experiments/run_benchmarks.py`.
-- **Test cases:**
-  - `test_truck_logged_correctly`: Verifies `"Blue Ford F150 spotted at garage, 12:00"` appears in logs and FTS5 query `"truck"` returns it.
-  - `test_repeat_vehicle_tracking`: Verifies 2 sightings at `08:14` and `12:00` produce `seen_count == 2` across the full mission.
-  - `test_alert_raised_at_midnight`: Verifies `person` at `main_gate` at `00:01` triggers `CRITICAL` alert + SOP recommendation.
-  - `test_time_range_query`: Verifies querying `00:00–00:05` isolates midnight events only.
-- **Experiments (for 30% Rubric Weight):**
-  1. **Sampling Ablation:** Naive 1-FPS vs. fixed 2s interval vs. OpenCV motion gatekeeper (measure VLM calls, latency, cost, event recall).
-  2. **Vision Pipeline Comparison:** Lightweight CLIP/heuristic tagger vs. direct VLM vs. Hybrid Gatekeeper+VLM.
-  3. **Alerting Reliability:** Pure LLM prompt vs. Deterministic Rules + LLM Context Fusion on adversarial daytime/midnight edge cases.
-
-### Step 6 — FastAPI Backend, React Dashboard & Pre-Cached Deployment (~3.5 hrs)
-- **What we build:** `api/main.py` + `frontend/` React SPA + `Dockerfile`.
-- **UI Panels:**
-  1. **Mission Header & 1-Sentence AI Summary**
-  2. **Video / Keyframe Player + Synchronized Drone Telemetry HUD** (zone, altitude, GPS, battery, timestamp)
-  3. **Prioritized Alerts & Actionable Recommendations** + **Live Security Logs**
-  4. **Searchable Frame-by-Frame Index** (filter by time window, object, zone, or semantic search)
-  5. **Follow-up Q&A Agent Chat** + **Live Scenario Event Injector**
-  6. **Experiments & Test Evidence View**
-- **Reliability Guardrail:** Pre-populate SQLite with completed results for the built-in sample missions so the deployed dashboard works instantaneously even without live API spend; live VLM runs for Q&A, custom frame injection, and uploaded MP4s.
-
-### Step 7 — Report & 5–8 Minute Voiceover Video (~2.5 hrs)
-- **Written Report (PDF / Google Doc):** Embed exported Archify C4 diagrams, feature spec, architecture tradeoffs, experiment tables with measured metrics, test pass outputs, exact AI prompts used + iterations, scaling math for 100 drones, and next steps.
-- **Video Walkthrough (5–8 min with voiceover):**
-  - **~80% Demo (~5 min):** Mission playback, keyframe gating, cross-frame repeat vehicle detection, midnight loitering alert + recommendation, time/object frame search, 1-sentence summary, live follow-up Q&A, custom event injection, and scalability explanation.
-  - **~20% Engineering Process (~1.5 min):** Show initial prompt, problem breakdown, Archify planning workflow, IDE/terminal, and `pytest` / benchmark runs.
+```text
+flybase-assign/
+├── backend/
+│   ├── pyproject.toml                 # Python 3.11+ deps (fastapi, uvicorn, opencv, google-genai, numpy, pytest)
+│   ├── .env.example                   # GEMINI_API_KEY, VLM_MODEL, DB_PATH, CORS_ORIGINS
+│   ├── app/
+│   │   ├── main.py                    # FastAPI app, CORS, static media mount, optional Next static export mount
+│   │   ├── config.py                  # Pydantic BaseSettings & runtime thresholds
+│   │   ├── schemas.py                 # Canonical Pydantic v2 contracts (shared with TS types)
+│   │   ├── rules.py                   # Deterministic security policies (midnight, loiter dwell, repeat vehicle)
+│   │   ├── pipeline/
+│   │   │   ├── sampler.py             # OpenCV MP4 reader + pixel/histogram delta Keyframe Gatekeeper
+│   │   │   ├── analyzer.py            # Dual-mode VLM (Gemini 2.5 Flash JSON) + Text-Frame Simulator parser
+│   │   │   ├── tracker.py             # Cross-frame entity normalization, entry counting, dwell-time state
+│   │   │   ├── alerts.py              # Deterministic rules + LLM severity & SOP recommendation generator
+│   │   │   └── runner.py              # End-to-end mission runner emitting SSE events + 1-sentence summary
+│   │   ├── index/
+│   │   │   └── store.py               # SQLite + FTS5 + NumPy embedding cosine search
+│   │   ├── agent/
+│   │   │   └── qa.py                  # Tool-calling Q&A agent grounded in frame index
+│   │   └── seed.py                    # Pre-seeds 2-3 realistic patrol missions + cached results on startup
+│   ├── data/
+│   │   └── missions/                  # Sample MP4 clips + synchronized telemetry JSON + extracted thumbnails
+│   ├── experiments/
+│   │   └── run_benchmarks.py          # Runs 3 ablations and saves results JSON for UI + Report
+│   └── tests/
+│       ├── test_rules_and_tracker.py  # Unit tests: repeat truck count, midnight gate alert, loitering dwell
+│       ├── test_index_search.py       # FTS5 object query, time range filter, semantic vector query
+│       └── test_api_endpoints.py      # FastAPI TestClient: replay, inject event, search, Q&A
+│
+├── frontend/                          # Next.js (App Router) + TypeScript + Tailwind CSS
+│   ├── package.json
+│   ├── next.config.ts                 # Configured for static export (`output: 'export'`) or standalone + API env
+│   ├── tsconfig.json
+│   └── src/
+│       ├── types/
+│       │   └── mission.ts             # TypeScript interfaces strictly mirroring backend schemas.py
+│       ├── lib/
+│       │   └── api.ts                 # Typed REST client + EventSource SSE stream helper
+│       ├── app/
+│       │   ├── layout.tsx             # Workbench shell, studio light/dark tokens, top nav, Feedback toaster
+│       │   ├── page.tsx               # Main Drone Security Ops Workbench
+│       │   └── experiments/
+│       │       └── page.tsx           # Ablation Benchmarks & Automated Test Evidence view
+│       └── components/
+│           ├── MissionBar.tsx         # Mission selector, MP4 upload modal, Live Simulator Event Injector
+│           ├── SummaryBanner.tsx      # One-sentence AI video summary + quick entity counters
+│           ├── VideoTelemetryHud.tsx  # Frame/MP4 player synced with live Telemetry HUD (zone, alt, GPS, battery)
+│           ├── AlertsPanel.tsx        # Prioritized CRITICAL/WARN/INFO alerts + drone SOP recommendations
+│           ├── LogsPanel.tsx          # Real-time streaming security logs ("Blue Ford F150 spotted at garage, 12:00")
+│           ├── FrameIndexTable.tsx    # Searchable frame-by-frame index (time range, object tag, zone, semantic)
+│           └── QAChatPanel.tsx        # Follow-up Q&A agent chat with clickable [Frame #id] citations
+│
+├── docs/                              # Archify C4 diagrams (.html + .svg), Explainer, and Implementation Plan
+├── Dockerfile                         # Single-container production build (Next.js static export + FastAPI Uvicorn)
+└── docker-compose.yml                 # Local 2-service dev option if desired
+```
 
 ---
 
-## 6. Complete Prerequisites Checklist ("What Is Needed")
+## 3. Backend Implementation Plan (`backend/` — Python + FastAPI)
 
-### Accounts & Credentials
-- [ ] **Gemini API Key** (Google AI Studio) for `Gemini 2.5 Flash` + embeddings
-- [ ] **Cloud Hosting Account** (Render, Hugging Face Spaces Docker, or Railway) for live 24/7 URL
-- [ ] **GitHub Repository** (for version control & backup; note FlytBase asks for the deployed link, not the repo link)
-- [ ] **Google Drive / Loom / YouTube** (for sharing the Report link and 5–8 min unlisted voiceover video)
+### 3.1 Canonical Data Contracts (`app/schemas.py`)
+Every module, database row, API response, and Next.js TypeScript type shares these structures:
+- `TelemetryPacket`: `timestamp_sec: int`, `clock_time: str` (e.g. `"00:01"` or `"12:00"`), `zone: str` (`"main_gate" | "garage" | "perimeter_north" | "loading_bay"`), `lat: float`, `lon: float`, `altitude_m: float`, `battery_pct: int`, `drone_mode: str`.
+- `FramePacket`: `frame_id: int`, `mission_id: str`, `telemetry: TelemetryPacket`, `image_path: str | None`, `raw_text: str | None`, `motion_score: float`, `is_keyframe: bool`.
+- `DetectedObject`: `category: str` (`"vehicle" | "person" | "animal" | "package" | "other"`), `color: str | None`, `label: str` (e.g. `"Blue Ford F150"`), `count: int`, `confidence: float`.
+- `FrameAnalysis`: `caption: str`, `objects: list[DetectedObject]`, `activity: str`, `log_line: str` (e.g. `"Blue Ford F150 spotted at garage, 12:00."`), `analyzer_mode: str` (`"vlm" | "simulator" | "cached"`).
+- `AlertIncident`: `id: int`, `mission_id: str`, `frame_id: int`, `clock_time: str`, `zone: str`, `severity: Literal["INFO", "WARN", "CRITICAL"]`, `rule_id: str`, `title: str`, `recommendation: str`.
+- `EntityTrack`: `canonical_key: str` (`"vehicle:blue_ford_f150"`), `display_label: str`, `seen_count: int`, `first_seen: str`, `last_seen: str`, `zones_visited: list[str]`.
 
-### Local Tools & Dependencies
-- [ ] **Python 3.11+**: `fastapi`, `uvicorn[standard]`, `pydantic`, `opencv-python-headless`, `google-genai`, `numpy`, `pillow`, `pytest`, `python-multipart`
-- [ ] **Node.js 20+**: React, TypeScript, Vite, Tailwind CSS, Lucide Icons
-- [ ] **Docker** (for local container parity before deploying)
-- [ ] **Screen Recorder + Mic** (OBS / Loom / Xbox Game Bar) for the mandatory voiceover walkthrough
+### 3.2 Hybrid Indexing Schema (`app/index/store.py` — SQLite + FTS5 + Embeddings)
+Uses standard-library `sqlite3` with FTS5 virtual tables and lightweight embedding blobs (`float32` via `numpy` for cosine similarity):
+1. `missions` (`id TEXT PK`, `title TEXT`, `source_type TEXT`, `one_line_summary TEXT`, `created_at TEXT`)
+2. `frame_events` (`id INTEGER PK`, `mission_id TEXT FK`, `frame_index INT`, `timestamp_sec INT`, `clock_time TEXT`, `zone TEXT`, `altitude_m REAL`, `lat REAL`, `lon REAL`, `caption TEXT`, `log_line TEXT`, `objects_json TEXT`, `image_url TEXT`, `motion_score REAL`, `is_keyframe INT`)
+3. `frames_fts` (`VIRTUAL TABLE USING fts5(caption, log_line, objects_text, zone, content='frame_events', content_rowid='id')`)
+4. `entity_tracks` (`id INTEGER PK`, `mission_id TEXT FK`, `canonical_key TEXT`, `display_label TEXT`, `seen_count INT`, `first_seen TEXT`, `last_seen TEXT`, `zones_json TEXT`)
+5. `alert_incidents` (`id INTEGER PK`, `mission_id TEXT FK`, `frame_id INT FK`, `clock_time TEXT`, `zone TEXT`, `severity TEXT`, `rule_id TEXT`, `title TEXT`, `recommendation TEXT`)
+6. `frame_embeddings` (`frame_id INTEGER PK FK`, `vector BLOB`)
+
+**Query capabilities supported:**
+- **Time range:** `WHERE mission_id = ? AND timestamp_sec BETWEEN ? AND ?`
+- **Object / keyword:** `JOIN frames_fts ON frames_fts.rowid = frame_events.id WHERE frames_fts MATCH ?` (e.g. `"truck OR F150"`)
+- **Semantic natural language:** Cosine similarity against `frame_embeddings` (using `gemini-embedding-001` or fast deterministic TF-IDF/hashed fallback when offline).
+
+### 3.3 Core Pipeline Flow (`app/pipeline/`)
+1. **Keyframe Gatekeeper (`sampler.py`):**
+   - Decodes MP4 at 1 FPS with `cv2.VideoCapture`.
+   - Computes normalized grayscale pixel delta + HSV histogram delta against the previous *kept* keyframe.
+   - Keeps frame if `delta >= MOTION_THRESHOLD` **or** `telemetry.zone != prev_zone` **or** `heartbeat_sec >= 10`.
+   - Saves JPEG thumbnail to `data/missions/<mission_id>/frames/` and records exact `skipped_count` for benchmark reporting.
+2. **Dual-Mode Scene Analyzer (`analyzer.py`):**
+   - **Image mode:** Sends kept keyframe + telemetry prompt to `Gemini 2.5 Flash` (`google-genai` SDK with `response_schema=FrameAnalysis`).
+   - **Text-simulator mode:** Parses incoming text descriptions (`"Frame 1: blue truck at gate"`) via Gemini Flash (or deterministic regex fallback if offline) into identical `FrameAnalysis` JSON.
+3. **Temporal Entity Tracker (`tracker.py`):**
+   - Normalizes labels (`"blue truck"`, `"Blue Ford F150"` $\to$ canonical entity key), tracks repeat sightings across non-adjacent timestamps, and computes consecutive-frame dwell time in the same `zone`.
+4. **Hybrid Policy & Alert Engine (`rules.py` + `alerts.py`):**
+   - **Hard deterministic rules (never missed):**
+     - `NIGHT_PERIMETER_PERSON`: `person` detected between `00:00` and `05:00` in gate/perimeter zones $\to$ `CRITICAL`.
+     - `ZONE_LOITERING`: `person` remains in same zone $\ge 3$ consecutive keyframes (or $\ge 30\text{s}$) $\to$ `CRITICAL` (`"Person loitering at main gate, 00:01."`).
+     - `REPEAT_VEHICLE_ENTRY`: same vehicle seen $\ge 2$ times in patrol $\to$ `WARN` (`"Blue Ford F150 entered twice today"`).
+     - `ALTITUDE_ANOMALY`: `telemetry.altitude_m < 5` or `> 120` during active patrol $\to$ `WARN`.
+   - **LLM Contextual SOP:** Enriches each triggered alert with a concise, drone-aware recommendation (e.g., *"Hold drone at 15m over Main Gate, enable spotlight, and notify night guard."*).
+5. **Grounded Q&A & 1-Sentence Summary (`agent/qa.py`):**
+   - Exposes 4 typed read-only tools: `query_frames_by_time`, `query_frames_by_object`, `get_mission_alerts`, `get_entity_summary`.
+   - Returns `{ answer: str, citations: list[FrameCitation], tools_used: list[str] }`.
+
+### 3.4 FastAPI Endpoints (`app/main.py`)
+| Method & Path | Purpose |
+| :--- | :--- |
+| `GET /api/health` | Health check + active analyzer mode (`live_vlm` vs `cached_fallback`) |
+| `GET /api/missions` | List all pre-loaded, uploaded, and simulated missions |
+| `GET /api/missions/{id}` | Full mission snapshot (summary, frames, logs, alerts, entity tracks) |
+| `POST /api/missions/upload` | Upload MP4 + telemetry JSON and run the pipeline |
+| `POST /api/missions/{id}/inject` | Inject a live simulated frame + telemetry packet (for instant demo testing) |
+| `GET /api/missions/{id}/stream` | **SSE endpoint** streaming frame-by-frame logs, telemetry, and alerts in real time |
+| `GET /api/missions/{id}/search` | Hybrid search (`q`, `object`, `zone`, `start_sec`, `end_sec`, `mode=fts\|semantic\|hybrid`) |
+| `POST /api/missions/{id}/qa` | Ask follow-up question (`"What objects were in the video?"`) |
+| `GET /api/experiments` | Returns measured benchmark metrics (3 ablations) & `pytest` verification summary |
+
+---
+
+## 4. Frontend Implementation Plan (`frontend/` — Next.js App Router + TypeScript)
+
+### 4.1 Frontend Setup & Styling Architecture
+- **Framework:** `Next.js 15` (App Router, `src/` directory, TypeScript strict mode) + `Tailwind CSS` + `lucide-react`.
+- **Design System (`studio-ui-kit` principles):**
+  - Clean light/studio operational workbench palette (`#FFFFFF` surfaces, `#F8FAFC` rails, `#0F172A` crisp slate typography, `1px` hairline borders, `rounded-md` corners — no bloated `rounded-full` badges).
+  - Viewport-locked workbench layout on desktop with independent scrollable panels (sticky-header `FrameIndexTable`, whole-row clickability to jump the video/HUD to that frame, icon-only action buttons, and bottom-right toast alerts for newly triggered security incidents).
+
+### 4.2 Pages & Component Responsibilities
+1. **`/` (`src/app/page.tsx` — Security Ops Workbench):**
+   - **Top Toolbar (`MissionBar`):** Mission switcher dropdown (`Daytime Vehicle Patrol`, `Midnight Gate Loiter`, `Custom Simulator`), **Upload MP4** button, **Inject Event** button (pre-filled quick buttons for *"Blue Ford F150 @ Garage 12:00"* and *"Person loitering @ Main Gate 00:01"*), and link to `/experiments`.
+   - **Summary Strip (`SummaryBanner`):** Displays the **one-sentence AI mission summary** plus compact counters (`Frames Processed`, `VLM Calls Saved %`, `Entities Tracked`, `Active Alerts`).
+   - **Left Column — Visual & Telemetry (`VideoTelemetryHud`):**
+     - Plays MP4 or steps through keyframe thumbnails with frame scrubber.
+     - Overlays synchronized Telemetry HUD (`Clock`, `Zone`, `GPS`, `Altitude m`, `Battery %`, `Motion Delta`).
+   - **Center Column — Intelligence Feed (`AlertsPanel` + `LogsPanel`):**
+     - **Alerts & Recommendations:** Severity badge (`CRITICAL` / `WARN` / `INFO`), trigger rule badge, timestamp/zone, and highlighted **Recommended Drone Action**.
+     - **Security Logs:** Timestamped log stream (`"Blue Ford F150 spotted at garage, 12:00."`); clicking any log jumps the player to that frame.
+   - **Bottom / Full-Width — Frame-by-Frame Index (`FrameIndexTable`):**
+     - Search bar + filters: **Object tag** (`truck`, `person`), **Zone**, **Time range** (`00:00`–`00:05`), and **Search Mode** (`Keyword FTS5` vs. `Semantic`).
+     - Sticky-header table showing `Frame #`, `Time`, `Zone`, `Thumbnail`, `Caption`, `Detected Objects`, `Key Status`; clicking a row seeks the player and highlights the frame.
+   - **Right Drawer / Panel — Grounded Q&A Agent (`QAChatPanel`):**
+     - Suggested prompt chips (*"What objects were in the video?"*, *"How many times did the blue truck enter?"*, *"Summarize midnight alerts"*).
+     - Streams/renders grounded answers with clickable `[Frame #id]` citation chips that jump directly to the cited frame.
+2. **`/experiments` (`src/app/experiments/page.tsx` — Experiments & Verification):**
+   - Displays measured charts & comparison tables for the 3 ablation benchmarks (supporting the **30% Experimentation** rubric).
+   - Shows the live `pytest` verification matrix (`truck logged correctly`, `repeat vehicle count`, `alert raised at midnight`, `time-range query`).
+
+### 4.3 Typed API Client & Next.js Config (`frontend/src/lib/api.ts`)
+- Define `API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ""` (empty string when served from FastAPI static export at same origin; `http://localhost:8000` during `next dev`).
+- Use native browser `EventSource(`${API_BASE}/api/missions/${id}/stream`)` for zero-buffering real-time alert/log streaming.
+- Configure `next.config.ts` with `images: { unoptimized: true }` and optional `output: 'export'` so the exact same Next.js codebase can deploy either:
+  - **Mode A (Single Container — Recommended for FlytBase Review):** `next build` exports static assets to `frontend/out/`, mounted by FastAPI on one container (`Render` / `Hugging Face Spaces`) — **zero CORS, single URL, single sleep cycle**.
+  - **Mode B (Split Hosting):** `frontend/` on **Vercel** + `backend/` on **Render / Railway**, connected via `NEXT_PUBLIC_API_URL`.
+
+---
+
+## 5. Phased Execution Order & Verification Gates
+
+| Phase | Scope | Verification Gate |
+| :--- | :--- | :--- |
+| **Phase 1: Backend Core** | Scaffold `backend/`, `schemas.py`, `rules.py`, `sampler.py`, `analyzer.py`, `tracker.py`, `alerts.py`. | `pytest tests/test_rules_and_tracker.py` passes (repeat truck & midnight loiter). |
+| **Phase 2: Index & Q&A** | Build `index/store.py` (SQLite FTS5 + embeddings), `agent/qa.py`, `seed.py` with 2-3 sample missions. | `pytest tests/test_index_search.py` passes (time range + object + semantic queries). |
+| **Phase 3: FastAPI & SSE** | Wire `main.py` REST + SSE endpoints and `test_api_endpoints.py`. | All `pytest` suites pass; `uvicorn` `/api/health` and `/api/missions` verified via `curl`/HTTP. |
+| **Phase 4: Experiments** | Run `experiments/run_benchmarks.py` across sample clips and capture latency/cost/recall CSV & JSON. | Benchmark JSON saved and verified with real non-zero timings and frame counts. |
+| **Phase 5: Next.js TS UI** | Scaffold `frontend/` (`npx create-next-app`), build all 6 workbench components + `/experiments` page. | `npx tsc --noEmit` + `npm run build` pass with 0 errors; UI verified in headless browser via `chrome-devtools-mcp`. |
+| **Phase 6: Deploy & Submit** | Build `Dockerfile`, deploy live URL, verify cached + live flows, export Report PDF, record 5–8m voiceover video. | Live URL loads `< 3s` with no login; all 3 assignment links tested in incognito window. |
+
+---
+
+## 6. Prerequisites Needed Before Phase 1 Starts
+
+1. **Python 3.14 (installed)** + virtual environment (`backend/.venv`) with `fastapi`, `uvicorn[standard]`, `opencv-python-headless`, `google-genai`, `numpy`, `pillow`, `pydantic-settings`, `pytest`, `httpx`, `python-multipart`.
+2. **Node.js v24 (installed)** for `frontend/` Next.js + TypeScript build.
+3. **LLM / VLM API Key:** A `GEMINI_API_KEY` (or OpenAI key if preferred) in `backend/.env` for live frame analysis & Q&A (pre-cached sample missions will also work if quota is exhausted).
+4. **Hosting Target:** Render, Hugging Face Spaces (Docker), or Vercel + Render for the final public URL.
