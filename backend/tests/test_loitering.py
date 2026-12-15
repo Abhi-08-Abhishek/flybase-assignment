@@ -2,7 +2,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app.index.store import SecurityIndexStore
 from app.pipeline.runner import run_packets_through_pipeline
 from app.schemas import FramePacket, TelemetryPacket
 
@@ -38,8 +37,8 @@ def test_night_window(clock, expected):
     assert [rule for rule, _ in alerts_for([(0, clock, "east_fence", "Person walking")])] == expected
 
 
-def test_injected_events_use_the_typed_clock_as_elapsed_time(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "store", SecurityIndexStore(tmp_path / "t.db"))
+def test_injected_events_use_the_typed_clock_as_elapsed_time(monkeypatch, pg_store):
+    monkeypatch.setattr(main, "store", pg_store)
     with TestClient(main.app) as client:
         mission = client.post("/api/missions/simulator").json()["mission"]["id"]
         def inject(clock):

@@ -1,6 +1,6 @@
 {
-  "source_sha256": "c09104e9c94f9dcfd88c36aeba4dd5c0f7aac20c967fcebeaf6f595542e5d88c",
-  "generated_at": "2026-12-15T06:53:21.365302+00:00",
+  "source_sha256": "d36ddc8509b491fd6ecb40f3c14b63a9b5d6342ccacaba8ba6883c359c9befc0",
+  "generated_at": "2026-12-15T10:58:33.160782+00:00",
   "exit_code": 0,
   "cases": [
     {
@@ -148,10 +148,6 @@
       "status": "passed"
     },
     {
-      "test": "test_database_from_before_the_upgrade_still_opens",
-      "status": "passed"
-    },
-    {
       "test": "test_repeat_visit_alert_follows_the_object_not_its_wording",
       "status": "passed"
     },
@@ -268,6 +264,22 @@
       "status": "passed"
     },
     {
+      "test": "test_database_url_normalizes_scheme_and_render_ssl",
+      "status": "passed"
+    },
+    {
+      "test": "test_create_store_requires_postgres_and_pinecone_credentials",
+      "status": "passed"
+    },
+    {
+      "test": "test_embed_texts_requires_key_and_normalizes",
+      "status": "passed"
+    },
+    {
+      "test": "test_rrf_fuse_orders_by_combined_text_and_vector_rank",
+      "status": "passed"
+    },
+    {
       "test": "test_no_evidence_is_said_plainly",
       "status": "passed"
     },
@@ -312,7 +324,7 @@
       "status": "passed"
     },
     {
-      "test": "test_media_does_not_expose_database",
+      "test": "test_media_does_not_expose_backend_files",
       "status": "passed"
     },
     {
@@ -408,7 +420,7 @@
       "status": "passed"
     },
     {
-      "test": "test_benchmarks_use_actual_pipeline_and_no_invented_vision_recall",
+      "test": "test_benchmarks_use_actual_pipeline",
       "status": "passed"
     },
     {

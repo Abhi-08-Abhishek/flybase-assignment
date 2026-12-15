@@ -1,9 +1,8 @@
-import sqlite3
 
 import pytest
 
 from app.demo import DEMO_ID, ensure_demo_mission
-from app.schemas import DetectedObject, MissionInfo
+from app.schemas import MissionInfo
 from app.vocab import content_terms, vehicle_type
 
 TRUCK_TIMES = ["23:58:00", "23:58:15", "23:59:00", "23:59:15"]

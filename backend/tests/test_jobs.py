@@ -6,15 +6,14 @@ from fastapi.testclient import TestClient
 
 import app.jobs as jobs
 import app.main as main
-from app.index.store import SecurityIndexStore
 from app.pipeline import runner
 from app.schemas import MissionInfo
 from tests.test_regressions import make_clip
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "store", SecurityIndexStore(tmp_path / "jobs.db"))
+def client(tmp_path, monkeypatch, pg_store):
+    monkeypatch.setattr(main, "store", pg_store)
     monkeypatch.setattr(main.settings, "missions_dir", str(tmp_path / "missions"))
     with TestClient(main.app) as session:
         yield session
@@ -76,7 +75,7 @@ def test_deleting_during_processing_leaves_nothing_behind(client, clip, gate, tm
     wait_for(lambda: client.get(f"/api/missions/{mission_id}").json()["frames"])
     assert client.delete(f"/api/missions/{mission_id}").status_code == 200
     gate.set()
-    wait_for(lambda: jobs.active_count() == 0)
+    wait_for(lambda: jobs._active == 0)
     assert client.get(f"/api/missions/{mission_id}").status_code == 404
     assert not (tmp_path / "missions" / mission_id).exists()
 
@@ -84,7 +83,7 @@ def test_deleting_during_processing_leaves_nothing_behind(client, clip, gate, tm
 def test_third_parallel_upload_is_refused(client, clip, gate):
     assert [upload(client, clip).status_code for _ in range(3)] == [202, 202, 429]
     gate.set()
-    wait_for(lambda: jobs.active_count() == 0)
+    wait_for(lambda: jobs._active == 0)
 
 
 def test_a_crash_is_reported_on_the_mission(client, clip, monkeypatch):
@@ -97,8 +96,8 @@ def test_a_crash_is_reported_on_the_mission(client, clip, monkeypatch):
     assert failed["status_detail"] == "Processing stopped because of an internal error."
 
 
-def test_interrupted_missions_are_marked_at_startup(tmp_path, monkeypatch):
-    store = SecurityIndexStore(tmp_path / "restart.db")
+def test_interrupted_missions_are_marked_at_startup(monkeypatch, pg_store):
+    store = pg_store
     store.save_mission(MissionInfo(id="upload_x", title="x", source_type="video", one_line_summary="", created_at="2026-01-01", status="processing"), [], [], [])
     monkeypatch.setattr(main, "store", store)
     with TestClient(main.app) as session:

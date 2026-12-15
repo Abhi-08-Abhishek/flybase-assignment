@@ -1,7 +1,7 @@
 {
- "source_sha256": "c09104e9c94f9dcfd88c36aeba4dd5c0f7aac20c967fcebeaf6f595542e5d88c",
+ "source_sha256": "d36ddc8509b491fd6ecb40f3c14b63a9b5d6342ccacaba8ba6883c359c9befc0",
  "results": {
-  "generated_at": "2026-12-15T06:53:21.392522+00:00",
+  "generated_at": "2026-12-15T10:58:33.180741+00:00",
   "sampling_ablation": [
    {
     "strategy": "Every second, 1 frame per call",
@@ -9,8 +9,7 @@
     "keyframes": 54,
     "vlm_calls": 54,
     "savings_pct": 0.0,
-    "avg_latency_ms": 31.45,
-    "event_recall_pct": null,
+    "avg_latency_ms": 18.57,
     "est_cost_per_drone_hour_usd": 2.91,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    },
@@ -20,8 +19,7 @@
     "keyframes": 54,
     "vlm_calls": 9,
     "savings_pct": 0.0,
-    "avg_latency_ms": 34.09,
-    "event_recall_pct": null,
+    "avg_latency_ms": 17.42,
     "est_cost_per_drone_hour_usd": 2.51,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    },
@@ -31,8 +29,7 @@
     "keyframes": 32,
     "vlm_calls": 6,
     "savings_pct": 40.7,
-    "avg_latency_ms": 28.42,
-    "event_recall_pct": null,
+    "avg_latency_ms": 17.36,
     "est_cost_per_drone_hour_usd": 1.49,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    },
@@ -42,8 +39,7 @@
     "keyframes": 22,
     "vlm_calls": 4,
     "savings_pct": 59.3,
-    "avg_latency_ms": 29.7,
-    "event_recall_pct": null,
+    "avg_latency_ms": 18.29,
     "est_cost_per_drone_hour_usd": 1.02,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    },
@@ -53,23 +49,9 @@
     "keyframes": 13,
     "vlm_calls": 3,
     "savings_pct": 75.9,
-    "avg_latency_ms": 27.24,
-    "event_recall_pct": null,
+    "avg_latency_ms": 20.87,
     "est_cost_per_drone_hour_usd": 0.6,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
-   }
-  ],
-  "vision_comparison": [
-   {
-    "strategy": "Text simulator: 10 labeled descriptions",
-    "frames_processed": 10,
-    "keyframes": 0,
-    "vlm_calls": 0,
-    "savings_pct": 100.0,
-    "avg_latency_ms": 0.317,
-    "event_recall_pct": 100.0,
-    "est_cost_per_drone_hour_usd": 0.0,
-    "evidence": "Measured category recall on ten authored text descriptions only; not video perception accuracy."
    }
   ],
   "alerting_comparison": [

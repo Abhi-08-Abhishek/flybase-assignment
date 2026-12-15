@@ -2,7 +2,7 @@
 import shutil
 
 from .config import BACKEND_ROOT, settings
-from .index.store import SecurityIndexStore
+from .index import IndexStore
 from .pipeline.briefing import factual_summary
 from .pipeline.runner import run_packets_through_pipeline
 from .pipeline.sampler import sample_video_keyframes
@@ -32,7 +32,7 @@ def demo_packets(mission_id: str = DEMO_ID) -> list[FramePacket]:
     ) for i, (sec, clock, zone, text, battery) in enumerate(observations)]
 
 
-def ensure_demo_mission(store: SecurityIndexStore) -> None:
+def ensure_demo_mission(store: IndexStore) -> None:
     for mission in store.list_missions():
         if mission.is_demo and mission.id not in (DEMO_ID, CAR_PARK_ID):
             store.delete_mission(mission.id)
@@ -48,7 +48,7 @@ def ensure_demo_mission(store: SecurityIndexStore) -> None:
     ), frames, alerts, entities)
 
 
-def ensure_demo_missions(store: SecurityIndexStore) -> None:
+def ensure_demo_missions(store: IndexStore) -> None:
     ensure_demo_mission(store)
     seed = MissionDetail.model_validate_json((SEED_DIR / "mission.json").read_text(encoding="utf-8"))
     media = settings.resolved_missions_dir / CAR_PARK_ID

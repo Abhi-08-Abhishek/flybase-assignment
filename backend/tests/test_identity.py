@@ -1,7 +1,5 @@
 import json
-import sqlite3
 
-from app.index.store import SecurityIndexStore
 from app.pipeline.tracker import TemporalEntityTracker
 from app.schemas import DetectedObject, TelemetryPacket
 
@@ -55,20 +53,6 @@ def test_memory_lists_known_objects_and_survives_snapshot():
     restored = TemporalEntityTracker.from_snapshot("t", json.loads(json.dumps(tracker.snapshot())))
     assert "V1" in restored.memory() and "White Van" in restored.memory()
     assert TemporalEntityTracker("t").memory() == "None yet."
-
-
-def test_database_from_before_the_upgrade_still_opens(tmp_path):
-    path = tmp_path / "old.db"
-    SecurityIndexStore(path)
-    with sqlite3.connect(path) as conn:
-        conn.execute("ALTER TABLE entity_tracks DROP COLUMN ref")
-        conn.execute("ALTER TABLE entity_tracks DROP COLUMN max_count")
-    conn.close()
-    SecurityIndexStore(path)
-    conn = sqlite3.connect(path)
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(entity_tracks)")}
-    conn.close()
-    assert {"ref", "max_count"} <= columns
 
 
 def test_repeat_visit_alert_follows_the_object_not_its_wording():

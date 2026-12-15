@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 from google.genai import errors
 
 import app.llm as llm
@@ -15,7 +14,6 @@ import app.main as main
 import app.pipeline.sampler as sampler
 from app.agent.qa import answer_mission_question
 from app.demo import CAR_PARK_ID, DEMO_ID, ensure_demo_missions
-from app.index.store import SecurityIndexStore
 from app.pipeline.analyzer import analyze_burst
 from app.pipeline.runner import run_packets_through_pipeline
 from app.schemas import FramePacket, TelemetryPacket
@@ -113,9 +111,9 @@ def test_unknown_wording_is_never_called_clear(sim):
 # I1: search on the real-video sample
 
 @pytest.fixture
-def samples(tmp_path, monkeypatch):
+def samples(tmp_path, monkeypatch, pg_store):
     monkeypatch.setattr(main.settings, "missions_dir", str(tmp_path / "missions"))
-    store = SecurityIndexStore(tmp_path / "s.db")
+    store = pg_store
     ensure_demo_missions(store)
     return store
 
@@ -212,8 +210,8 @@ def test_decoder_threads_are_limited_and_frames_are_reduced_before_analysis(tmp_
         writer.write(np.full((1080, 1920, 3), i * 20, np.uint8))
     writer.release()
     widths, threads = [], []
-    original, capture = sampler._compute_frame_delta_and_boxes, cv2.VideoCapture
-    monkeypatch.setattr(sampler, "_compute_frame_delta_and_boxes", lambda prev, frame: widths.append(frame.shape[1]) or original(prev, frame))
+    original, capture = sampler._motion_score, cv2.VideoCapture
+    monkeypatch.setattr(sampler, "_motion_score", lambda prev, frame: widths.append(frame.shape[1]) or original(prev, frame))
     monkeypatch.setattr(sampler.cv2, "VideoCapture", lambda *args: threads.append(args[-1]) or capture(*args))
     packets, _ = sampler.sample_video_keyframes(path, "m", [], tmp_path / "frames")
     assert len(packets) == 2 and set(widths) == {960}

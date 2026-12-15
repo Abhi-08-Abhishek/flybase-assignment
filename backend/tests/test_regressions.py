@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 import app.main as main
 from app.agent.qa import answer_mission_question
 from app.demo import DEMO_ID, ensure_demo_mission
-from app.index.store import SecurityIndexStore
 from app.pipeline.analyzer import parse_text_heuristically
 from app.pipeline.briefing import build_briefing, factual_summary
 from app.pipeline.runner import run_packets_through_pipeline
@@ -31,8 +30,8 @@ def packet(i=0, text="Empty perimeter", **telemetry):
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    database = SecurityIndexStore(tmp_path / "private.db")
+def client(tmp_path, monkeypatch, pg_store):
+    database = pg_store
     media = tmp_path / "missions"
     media.mkdir()
     monkeypatch.setattr(main, "store", database)
@@ -44,10 +43,11 @@ def client(tmp_path, monkeypatch):
         yield session
 
 
-def test_media_does_not_expose_database(client, tmp_path):
+def test_media_does_not_expose_backend_files(client, tmp_path):
     (tmp_path / "missions" / "thumbnail.jpg").write_bytes(b"image fixture")
+    assert client.get("/media/thumbnail.jpg").status_code == 404
     assert client.get("/media/missions/thumbnail.jpg").status_code == 200
-    for path in ("/media/private.db", "/media/security_analyst.db", "/media/missions/%2e%2e/private.db"):
+    for path in ("/media/.env", "/media/missions/.env", "/media/missions/%2e%2e/.env"):
         assert client.get(path).status_code == 404
 
 
@@ -89,7 +89,7 @@ def test_negative_observations_do_not_raise_person_alerts(text):
     assert not alerts
 
 
-def test_image_without_provider_is_unknown(tmp_path):
+def test_image_without_provider_is_unknown(pg_store):
     item = packet().model_copy(update={"raw_text": None, "image_path": "image.jpg"})
     analysis = parse_text_heuristically(item)
     assert analysis.analyzer_mode == "unavailable"
@@ -97,7 +97,7 @@ def test_image_without_provider_is_unknown(tmp_path):
     frames, alerts, entities = run_packets_through_pipeline("test", [item], use_vlm=False)
     summary = factual_summary("test", frames, entities, alerts)
     assert "unavailable" in summary
-    store = SecurityIndexStore(tmp_path / "unknown.db")
+    store = pg_store
     store.save_mission(MissionInfo(id="test", title="Unknown scene", source_type="video", one_line_summary=summary, created_at="2026-01-01"), frames, alerts, entities)
     answer = answer_mission_question(store, "test", "What objects were in the video?")
     assert "unavailable" in answer.answer and answer.citations
@@ -147,8 +147,8 @@ def test_plural_people_and_negated_loitering():
     assert any(obj.category == "person" for obj in analysis.objects)
 
 
-def test_wall_clock_and_elapsed_queries_remain_separate(tmp_path):
-    store = SecurityIndexStore(tmp_path / "qa.db")
+def test_wall_clock_and_elapsed_queries_remain_separate(pg_store):
+    store = pg_store
     ensure_demo_mission(store)
     result = answer_mission_question(store, DEMO_ID, "What happened between 23:59 and 00:01?")
     assert result.tool_trace[0].tool_name == "query_frames_by_clock"
@@ -200,10 +200,9 @@ def test_full_clip_and_sparse_telemetry_alignment(tmp_path):
         sample_video_keyframes(video, "test", telemetry, tmp_path / "limited", max_seconds=30)
 
 
-def test_benchmarks_use_actual_pipeline_and_no_invented_vision_recall(tmp_path, monkeypatch):
+def test_benchmarks_use_actual_pipeline(tmp_path, monkeypatch):
     monkeypatch.setattr(main.settings, "missions_dir", str(tmp_path / "missions"))
-    results = load_or_run_benchmarks(SecurityIndexStore(tmp_path / "bench.db"), force=True)
-    assert all(row.event_recall_pct is None for row in results.sampling_ablation)
+    results = load_or_run_benchmarks(force=True)
     rows = results.sampling_ablation
     assert [(r.keyframes, r.vlm_calls) for r in rows[:2]] == [(54, 54), (54, 9)]
     assert rows[3].keyframes < rows[0].keyframes and rows[3].vlm_calls < rows[1].vlm_calls

@@ -1,6 +1,5 @@
 import pytest
 
-from app.index.store import SecurityIndexStore
 from app.pipeline.runner import run_packets_through_pipeline
 from app.schemas import FramePacket, MissionInfo, TelemetryPacket
 
@@ -33,8 +32,8 @@ def test_harmless_wording_raises_nothing(text):
     assert alerts == [] and frames[0].hazards == []
 
 
-def test_hazards_are_stored_and_searchable(tmp_path):
-    store = SecurityIndexStore(tmp_path / "h.db")
+def test_hazards_are_stored_and_searchable(pg_store):
+    store = pg_store
     frames, alerts, entities = run("Man with a gun at gate")
     store.save_mission(MissionInfo(id="h", title="h", source_type="simulator", one_line_summary="h", created_at="2026-01-01"), frames, alerts, entities)
     assert store.search_frames("h", query="any weapon?")[0].hazards == ["weapon"]

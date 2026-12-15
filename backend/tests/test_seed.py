@@ -4,15 +4,14 @@ from fastapi.testclient import TestClient
 import app.llm as llm
 import app.main as main
 from app.demo import CAR_PARK_ID, DEMO_ID, ensure_demo_missions
-from app.index.store import SecurityIndexStore
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def client(tmp_path, monkeypatch, pg_store):
     def forbidden(*args, **kwargs):
         raise AssertionError("Sample missions must not call Gemini")
     monkeypatch.setattr(llm, "generate", forbidden)
-    monkeypatch.setattr(main, "store", SecurityIndexStore(tmp_path / "seed.db"))
+    monkeypatch.setattr(main, "store", pg_store)
     with TestClient(main.app) as session:
         yield session
 

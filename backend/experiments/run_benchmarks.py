@@ -35,7 +35,7 @@ def verified_tests() -> list[dict[str, str]]:
         report = json.loads(VERIFICATION_PATH.read_text(encoding="utf-8"))
         if report["source_sha256"] != source_fingerprint():
             return []
-        return [{**case, "coverage": f"pytest run {report['generated_at']}"} for case in report["cases"]]
+        return report["cases"]
     except (OSError, ValueError, KeyError):
         return []
 
@@ -70,35 +70,6 @@ def _packet(i: int, text: str, clock: str = "12:00", zone: str = "main_gate", **
     return FramePacket(frame_index=i, mission_id="benchmark", raw_text=text, telemetry=TelemetryPacket(
         timestamp_sec=i * 15, clock_time=clock, zone=zone, **telemetry,
     ))
-
-
-def _text_parser_measurement() -> list[ExperimentMetricRow]:
-    samples = [
-        ("Blue Ford F150 entering main gate", {"vehicle"}),
-        ("Person walking at garage", {"person"}),
-        ("No person or vehicle visible", set()),
-        ("Empty perimeter", set()),
-        ("A deer crossing the fence", {"animal"}),
-        ("An unattended package near gate", {"package"}),
-        ("White van and person near garage", {"vehicle", "person"}),
-        ("A scarlet wall at garage", set()),
-        ("No vehicle visible but a person is walking", {"person"}),
-        ("A dog near a parcel", {"animal", "package"}),
-    ]
-    started = time.perf_counter()
-    found = expected = 0
-    for i, (text, categories) in enumerate(samples):
-        result = parse_text_heuristically(_packet(i, text))
-        actual = {obj.category for obj in result.objects}
-        found += len(actual & categories)
-        expected += len(categories)
-    elapsed = (time.perf_counter() - started) * 1000
-    return [ExperimentMetricRow(
-        strategy="Text simulator: 10 labeled descriptions", frames_processed=len(samples), keyframes=0, vlm_calls=0,
-        savings_pct=100.0, avg_latency_ms=round(elapsed / len(samples), 3),
-        event_recall_pct=round(100 * found / max(expected, 1), 1), est_cost_per_drone_hour_usd=0,
-        evidence="Measured category recall on ten authored text descriptions only; not video perception accuracy.",
-    )]
 
 
 def _benchmark_alerting_suite() -> tuple[list[AlertBenchmarkRow], list[dict]]:
@@ -154,7 +125,7 @@ def _run() -> ExperimentsPayload:
     usd = {run["method"]: run["usd_per_keyframe"] for run in (vision or {}).get("runs", []) if run["clip"] == "car_park"}
     return ExperimentsPayload(
         generated_at=datetime.now(timezone.utc).isoformat(), sampling_ablation=_benchmark_sampling(usd),
-        vision_comparison=_text_parser_measurement(), alerting_comparison=alerting, pytest_cases=[], vision_runs=vision,
+        alerting_comparison=alerting, pytest_cases=[], vision_runs=vision,
         dataset_description="Real clips: a 54-second car park seen from above (Intel sample-videos, CC BY 4.0) and 24 seconds of busy street CCTV (OpenCV sample). Neither is drone footage.",
         methodology=f"AI runs were recorded once and saved with their token counts. Sampling and the {len(outcomes)} authored text-to-alert scenarios were measured with the saved test run, without AI. Two short clips cannot prove accuracy in other places, weather or light.",
         scenario_results=outcomes,
@@ -170,7 +141,7 @@ def _saved() -> ExperimentsPayload | None:
         return None
 
 
-def load_or_run_benchmarks(store=None, force: bool = False) -> ExperimentsPayload:
+def load_or_run_benchmarks(force: bool = False) -> ExperimentsPayload:
     if force:
         _run.cache_clear()
     payload = (None if force else _saved()) or _run().model_copy(deep=True)

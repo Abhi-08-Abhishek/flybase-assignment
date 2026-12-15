@@ -7,7 +7,6 @@ import { Check, ChevronDown, Search } from "lucide-react";
 export interface SelectOption {
   value: string;
   label: string;
-  hint?: string;
 }
 
 interface SelectProps {

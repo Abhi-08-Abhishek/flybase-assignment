@@ -1,18 +1,120 @@
+"""Pytest configuration: isolated PostgreSQL test_suite schema and offline test doubles."""
+from __future__ import annotations
+
+import hashlib
+import re
+from typing import Any
+
+import numpy as np
 import pytest
 
 import app.config as config
 from app.demo import ensure_demo_mission
-from app.index.store import SecurityIndexStore
+from app.index.postgres_store import PostgresIndexStore
+
+
+def _fake_vec(text: str, dim: int = 768) -> list[float]:
+    vec = np.zeros(dim, dtype=np.float32)
+    tokens = re.sub(r"[^a-z0-9\s_]", " ", text.lower()).split()
+    feats = list(tokens) + [t[i : i + 3] for t in tokens if len(t) >= 3 for i in range(len(t) - 2)]
+    for feat in feats:
+        d = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
+        vec[int.from_bytes(d[:4], "little") % dim] += 1.0 if (d[4] & 1) == 0 else -1.0
+    norm = float(np.linalg.norm(vec))
+    return (vec / norm).tolist() if norm > 0 else vec.tolist()
+
+
+def _fake_embed(texts: list[str], _task_type: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
+    return [_fake_vec(t) for t in texts]
+
+
+class _TestVectorDouble:
+    """In-memory vector index used strictly in tests when Gemini/Pinecone network spend is disabled."""
+
+    def __init__(self) -> None:
+        self._by_mission: dict[str, list[dict[str, Any]]] = {}
+
+    def upsert_frames(self, mission_id: str, items: list[dict[str, Any]]) -> None:
+        bucket = {it["id"]: it for it in self._by_mission.get(mission_id, [])}
+        for it in items:
+            bucket[it["id"]] = it
+        self._by_mission[mission_id] = list(bucket.values())
+
+    def query_frames(
+        self,
+        mission_id: str,
+        vector: list[float],
+        top_k: int,
+        metadata_filter: dict[str, Any] | None = None,
+    ) -> dict[int, float]:
+        q = np.asarray(vector, dtype=np.float32)
+        scored: list[tuple[int, float]] = []
+        for item in self._by_mission.get(mission_id, []):
+            meta = item.get("metadata") or {}
+            if metadata_filter and not _match_filter(meta, metadata_filter):
+                continue
+            score = float(np.dot(q, np.asarray(item["values"], dtype=np.float32)))
+            scored.append((int(item["id"]), score))
+        scored.sort(key=lambda pair: (-pair[1], pair[0]))
+        return dict(scored[:top_k])
+
+    def delete_mission(self, mission_id: str) -> None:
+        self._by_mission.pop(mission_id, None)
+
+    def clear(self) -> None:
+        self._by_mission.clear()
+
+
+def _match_filter(meta: dict[str, Any], flt: dict[str, Any]) -> bool:
+    for key, cond in flt.items():
+        val = meta.get(key)
+        if "$eq" in cond and val != cond["$eq"]:
+            return False
+        if "$gte" in cond and (val is None or val < cond["$gte"]):
+            return False
+        if "$lte" in cond and (val is None or val > cond["$lte"]):
+            return False
+    return True
+
+
+def _reset_pg_store(store: PostgresIndexStore) -> PostgresIndexStore:
+    assert isinstance(store.vectors, _TestVectorDouble)
+    store.vectors.clear()
+    with store._connect() as conn:
+        with conn.transaction():
+            conn.execute("TRUNCATE TABLE missions RESTART IDENTITY CASCADE")
+    return store
+
+
+@pytest.fixture(scope="session")
+def _pg_session_store():
+    db_url = config.settings.resolved_database_url
+    if not db_url:
+        raise RuntimeError("DATABASE_URL is required to run backend tests.")
+    vectors = _TestVectorDouble()
+    store = PostgresIndexStore(db_url, vectors=vectors, schema="test_suite", embed_fn=_fake_embed)
+    store._ensure_ready()
+    original_close = store.close
+    store.close = lambda: None  # keep session pool warm across TestClient lifespans
+    try:
+        yield store
+    finally:
+        original_close()
+
+
+@pytest.fixture
+def pg_store(_pg_session_store: PostgresIndexStore) -> PostgresIndexStore:
+    return _reset_pg_store(_pg_session_store)
 
 
 @pytest.fixture(autouse=True)
 def no_live_ai(monkeypatch):
-    """Tests must never spend quota or depend on the network."""
+    """Tests must never spend AI quota or hit Pinecone."""
     monkeypatch.setattr(config.settings, "gemini_api_key", "")
+    monkeypatch.setattr(config.settings, "pinecone_api_key", "")
 
 
 @pytest.fixture
-def demo_store(tmp_path):
-    store = SecurityIndexStore(tmp_path / "demo.db")
-    ensure_demo_mission(store)
-    return store
+def demo_store(pg_store: PostgresIndexStore) -> PostgresIndexStore:
+    ensure_demo_mission(pg_store)
+    return pg_store

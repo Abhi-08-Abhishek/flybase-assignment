@@ -15,7 +15,7 @@ def main() -> int:
     before = source_fingerprint()
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
-        environment = {**os.environ, "GEMINI_API_KEY": "", "DB_PATH": str(root / "test.db"), "MISSIONS_DIR": str(root / "missions")}
+        environment = {**os.environ, "GEMINI_API_KEY": "", "PINECONE_API_KEY": "", "MISSIONS_DIR": str(root / "missions")}
         result = subprocess.run([sys.executable, "-m", "pytest", "-q", f"--junitxml={root / 'results.xml'}"], cwd=BACKEND_ROOT, env=environment)
         cases = []
         if (root / "results.xml").exists():

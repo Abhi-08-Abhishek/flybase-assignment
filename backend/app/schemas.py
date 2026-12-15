@@ -42,14 +42,6 @@ class DetectedObject(BaseModel):
     track_ref: str | None = Field(None, description="Reference of an already known object, e.g. V1")
 
 
-class BoundingBox(BaseModel):
-    x: float
-    y: float
-    w: float
-    h: float
-    label: str
-
-
 class FrameAnalysis(BaseModel):
     caption: str
     objects: list[DetectedObject] = Field(default_factory=list)
@@ -69,7 +61,6 @@ class FramePacket(BaseModel):
     raw_text: str | None = None
     motion_score: float = 0.0
     is_keyframe: bool = True
-    motion_boxes: list[BoundingBox] = Field(default_factory=list)
 
 
 class IndexedFrame(BaseModel):
@@ -126,7 +117,7 @@ class AlertIncident(BaseModel):
 class MissionInfo(BaseModel):
     id: str
     title: str
-    source_type: Literal["video", "simulator", "hybrid"]
+    source_type: Literal["video", "simulator"]
     one_line_summary: str
     video_url: str | None = None
     total_frames: int = 0
@@ -209,7 +200,6 @@ class ExperimentMetricRow(BaseModel):
     vlm_calls: int
     savings_pct: float
     avg_latency_ms: float
-    event_recall_pct: float | None = None
     est_cost_per_drone_hour_usd: float
     evidence: str
 
@@ -227,7 +217,6 @@ class AlertBenchmarkRow(BaseModel):
 class ExperimentsPayload(BaseModel):
     generated_at: str
     sampling_ablation: list[ExperimentMetricRow]
-    vision_comparison: list[ExperimentMetricRow]
     alerting_comparison: list[AlertBenchmarkRow]
     pytest_cases: list[dict[str, str]]
     dataset_description: str = ""

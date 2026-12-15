@@ -29,6 +29,9 @@ import type {
   MissionInfo,
 } from "@/types/mission";
 
+/** The real-video sample, not another visitor's patrol. */
+const sampleOf = (list: MissionInfo[]) => list.find((m) => m.is_demo && m.source_type === "video") ?? list[0];
+
 export default function SecurityWorkbenchPage() {
   const { alert, confirm } = useFeedback();
   const [missions, setMissions] = useState<MissionInfo[]>([]);
@@ -44,8 +47,15 @@ export default function SecurityWorkbenchPage() {
   const [modalMode, setModalMode] = useState<"inject" | "upload">("inject");
   const eventSourceRef = useRef<EventSource | null>(null);
 
-  /** The real-video sample, not another visitor's patrol. */
-  const sampleOf = (list: MissionInfo[]) => list.find((m) => m.is_demo && m.source_type === "video") ?? list[0];
+  const openModal = (mode: "inject" | "upload") => {
+    setModalMode(mode);
+    setModalOpen(true);
+  };
+
+  const notifyIncident = useCallback((a: AlertIncident) => {
+    if (a.severity === "CRITICAL") alert.error(a.title, `CRITICAL · ${a.clock_time}`);
+    else alert.warning(a.title, `${a.severity} · ${a.clock_time}`);
+  }, [alert]);
 
   const loadMission = useCallback(
     async (missionId: string) => {
@@ -111,10 +121,7 @@ export default function SecurityWorkbenchPage() {
         const next = await api.getMission(detail.mission.id);
         if (!active) return;
         const known = new Set(detail.alerts.map((a) => a.id));
-        for (const a of next.alerts.filter((item) => !known.has(item.id))) {
-          if (a.severity === "CRITICAL") alert.error(a.title, `CRITICAL · ${a.clock_time}`);
-          else alert.warning(a.title, `${a.severity} · ${a.clock_time}`);
-        }
+        next.alerts.filter((a) => !known.has(a.id)).forEach(notifyIncident);
         if (next.mission.status === "ready") alert.success(next.mission.one_line_summary, "Analysis finished");
         // Follow the newest frame unless the operator went back to an earlier one.
         setActiveIndex((index) => index >= detail.frames.length - 1 ? Math.max(0, next.frames.length - 1) : index);
@@ -140,7 +147,7 @@ export default function SecurityWorkbenchPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [detail, alert, loadMission]);
+  }, [detail, alert, loadMission, notifyIncident]);
 
   const handleSelectMission = async (id: string) => {
     eventSourceRef.current?.close();
@@ -172,13 +179,7 @@ export default function SecurityWorkbenchPage() {
       };
       setActiveIndex(frameCursor);
       frameCursor += 1;
-      for (const a of payload.alerts) {
-        if (a.severity === "CRITICAL") {
-          alert.error(a.title, `CRITICAL · ${a.clock_time}`);
-        } else {
-          alert.warning(a.title, `${a.severity} · ${a.clock_time}`);
-        }
-      }
+      payload.alerts.forEach(notifyIncident);
     });
 
     es.addEventListener("mission_complete", () => {
@@ -242,7 +243,6 @@ export default function SecurityWorkbenchPage() {
       title: "Delete patrol",
       description: `Remove "${detail.mission.title}" and its indexed frames from the workspace?`,
       confirmLabel: "Delete",
-      tone: "rose",
     });
     if (!ok) return;
     try {
@@ -318,10 +318,7 @@ export default function SecurityWorkbenchPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setModalMode("inject");
-              setModalOpen(true);
-            }}
+            onClick={() => openModal("inject")}
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             <Zap className="h-3.5 w-3.5 text-amber-500" />
@@ -330,10 +327,7 @@ export default function SecurityWorkbenchPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setModalMode("upload");
-              setModalOpen(true);
-            }}
+            onClick={() => openModal("upload")}
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             <Upload className="h-3.5 w-3.5 text-blue-600" />
@@ -372,10 +366,7 @@ export default function SecurityWorkbenchPage() {
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={() => {
-                  setModalMode("upload");
-                  setModalOpen(true);
-                }}
+                onClick={() => openModal("upload")}
                 className="bg-primary-btn inline-flex h-9 items-center gap-2 rounded-md border px-4 text-[13px] font-medium cursor-pointer"
               >
                 <Upload className="h-4 w-4" />
@@ -383,10 +374,7 @@ export default function SecurityWorkbenchPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setModalMode("inject");
-                  setModalOpen(true);
-                }}
+                onClick={() => openModal("inject")}
                 className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 <Zap className="h-4 w-4 text-amber-500" />

@@ -10,8 +10,8 @@ An agent that watches patrol video, logs what it sees, raises alerts and answers
 - **Object memory:** one van stays one van. Code checks the AI's matches.
 - **Fixed alert rules:** fire, explosion, gas leak, weapon, break-in, person down, loitering, night intruder, returning vehicle, low battery, unsafe altitude.
 - **Live results:** videos are processed in the background. Logs and alerts appear as they are found.
-- **Questions:** answers come from read-only lookups and link to frames.
-- **Works without an AI key:** samples, typed events, search and basic questions. Only new video analysis needs a key.
+- **Hybrid evidence index & Q&A:** Mission data, FTS (`GIN tsvector`), alerts, and object tracks live in **PostgreSQL** (`DATABASE_URL`); `768`-dim `gemini-embedding-001` frame embeddings live in **Pinecone Serverless**; MP4/JPEG media stays on disk (`MISSIONS_DIR`). Questions run Gemini tool calling over hybrid PostgreSQL + Pinecone retrieval with `[Frame #id]` verification (or deterministic FTS lookups offline).
+- **Works offline without VLM calls:** Samples, typed events, PostgreSQL FTS search, and grounded fallback Q&A work without AI calls; live video captioning, embeddings, and AI Q&A use Gemini.
 
 Read the [feature spec](docs/FEATURE_SPEC.md) and the [report](docs/SUBMISSION_REPORT.md), which has the measurements and limits.
 
@@ -27,7 +27,7 @@ npm run build
 cd ../backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e '.[dev]'
-Copy-Item .env.example .env   # then add GEMINI_API_KEY (optional)
+Copy-Item .env.example .env   # then set GEMINI_API_KEY, DATABASE_URL, PINECONE_API_KEY, PINECONE_INDEX_NAME
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 9005
 ```
 
@@ -48,24 +48,24 @@ Paste this with a video upload to set the zone and time through the flight. `alt
 
 ## Test and measure
 
-From `backend`:
+From `backend` (requires `DATABASE_URL` pointing to PostgreSQL; unit tests use an isolated `test_suite` schema and never touch production data or call Gemini/Pinecone):
 
 ```powershell
-.\.venv\Scripts\python.exe -m experiments.verify           # all tests; saves the results shown on the Experiments page
+.\.venv\Scripts\python.exe -m experiments.verify           # runs all tests and refreshes results shown on Experiments
 .\.venv\Scripts\python.exe -m experiments.evaluate_vision  # compares three AI methods; needs a key and costs a few cents
 ```
 
-Tests never call the AI. Run `experiments.verify` after every backend change, because the page hides results from older code.
+Run `experiments.verify` after every backend change, because the Experiments page hides verification results from older code hashes.
 
 ## Deploy
 
-On Render: **New → Blueprint**, choose this repository and enter `GEMINI_API_KEY`. `render.yaml` uses the free plan: it sleeps after 15 quiet minutes, and uploads are temporary. The file explains how to use a paid plan with a disk.
+On Render: **New → Blueprint**, choose this repository and set `GEMINI_API_KEY`, `DATABASE_URL`, and `PINECONE_API_KEY` (`PINECONE_INDEX_NAME` defaults to `flytbase-drone-frames`). `render.yaml` uses the free web plan: it sleeps after 15 quiet minutes, and uploaded MP4/JPEG files in `/tmp/drone/missions` are temporary while metadata and vectors live in PostgreSQL + Pinecone (`gemini-embedding-001`, 768-dim).
 
-Any host that runs one container also works. Set `GEMINI_API_KEY` as a secret, and `GEMINI_RPM` to your plan's calls per minute. `GEMINI_DAILY_CALLS` and `MAX_STORED_UPLOADS` limit cost and disk use.
+Any host that runs one container also works. Set `GEMINI_API_KEY`, `DATABASE_URL`, and `PINECONE_API_KEY` as secrets, and `GEMINI_RPM` to your plan's calls per minute. `GEMINI_DAILY_CALLS` and `MAX_STORED_UPLOADS` limit cost and disk use.
 
-Serverless hosts such as Vercel are not suitable: their instances do not share files, so uploads disappear.
+Serverless hosts such as Vercel are not suitable: their instances do not share media folders or keep background analysis threads alive.
 
-Run **one** instance: missions live in SQLite and local files. The demo has no login, so every visitor can see uploaded videos. Do not upload private footage.
+Run **one** instance while media files are stored locally under `MISSIONS_DIR`. The demo has no login, so every visitor can see uploaded videos. Do not upload private footage.
 
 ## Credits
 

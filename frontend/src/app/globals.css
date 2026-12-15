@@ -1,48 +1,20 @@
 @import "tailwindcss";
 
-:root,
-[data-theme="white"] {
+:root {
   color-scheme: light;
   --background: #ffffff;
   --foreground: #0f172a;
-  --sidebar-bg: #ffffff;
-  --workbench-bg: #ffffff;
-  --surface-muted: #f8fafc;
-  --border-subtle: #e2e8f0;
-  --active-pill-bg: #eff6ff;
 }
 
-[data-theme="studio"] {
-  color-scheme: light;
-  --background: #ffffff;
-  --foreground: #111827;
-  --sidebar-bg: #fbfbfc;
-  --workbench-bg: #ffffff;
-  --surface-muted: #f9fafb;
-  --border-subtle: #e5e7eb;
-  --active-pill-bg: #e5e7eb;
-}
-
-[data-theme="white"] .bg-primary-btn {
+.bg-primary-btn {
   background-color: #2563eb;
   border-color: #2563eb;
   color: #ffffff;
 }
 
-[data-theme="white"] .bg-primary-btn:hover {
+.bg-primary-btn:hover {
   background-color: #1d4ed8;
   border-color: #1d4ed8;
-}
-
-[data-theme="studio"] .bg-primary-btn {
-  background-color: #111827;
-  border-color: #111827;
-  color: #ffffff;
-}
-
-[data-theme="studio"] .bg-primary-btn:hover {
-  background-color: #1f2937;
-  border-color: #1f2937;
 }
 
 body {
@@ -58,11 +30,6 @@ body {
   box-shadow: inset 2px 0 0 #2563eb;
 }
 
-[data-theme="studio"] .vs-row-hover:hover {
-  background-color: #f9fafb;
-  box-shadow: inset 2px 0 0 #111827;
-}
-
 @keyframes vs-slide-in-right {
   from {
     opacity: 0;
@@ -71,15 +38,6 @@ body {
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes vs-shrink-x {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
   }
 }
 

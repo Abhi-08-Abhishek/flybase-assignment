@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-import pytest
 from google.genai import errors
 
 import app.llm as llm

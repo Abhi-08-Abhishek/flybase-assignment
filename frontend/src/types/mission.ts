@@ -63,7 +63,7 @@ export interface AlertIncident {
 export interface MissionInfo {
   id: string;
   title: string;
-  source_type: "video" | "simulator" | "hybrid";
+  source_type: "video" | "simulator";
   one_line_summary: string;
   video_url: string | null;
   total_frames: number;
@@ -141,14 +141,11 @@ export interface ExperimentMetricRow {
   frames_processed: number;
   keyframes: number;
   vlm_calls: number;
-  savings_pct: floatOrNum;
-  avg_latency_ms: floatOrNum;
-  event_recall_pct: floatOrNum | null;
-  est_cost_per_drone_hour_usd: floatOrNum;
+  savings_pct: number;
+  avg_latency_ms: number;
+  est_cost_per_drone_hour_usd: number;
   evidence: string;
 }
-
-type floatOrNum = number;
 
 export interface AlertBenchmarkRow {
   strategy: string;
@@ -196,9 +193,8 @@ export interface VisionRuns {
 export interface ExperimentsPayload {
   generated_at: string;
   sampling_ablation: ExperimentMetricRow[];
-  vision_comparison: ExperimentMetricRow[];
   alerting_comparison: AlertBenchmarkRow[];
-  pytest_cases: Array<{ test: string; status: string; coverage: string }>;
+  pytest_cases: Array<{ test: string; status: string }>;
   dataset_description: string;
   methodology: string;
   vision_runs: VisionRuns | null;

@@ -3,10 +3,9 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
-import uuid
 import threading
+import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import AsyncGenerator
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -17,19 +16,18 @@ from fastapi.staticfiles import StaticFiles
 from . import jobs
 from .agent.qa import answer_mission_question
 from .config import settings
-from .index.store import SecurityIndexStore
+from .demo import ensure_demo_missions
+from .index import IndexStore, create_store, storage_mode
 from .pipeline.alerts import build_alerts_for_frame
 from .pipeline.analyzer import parse_text_heuristically
 from .pipeline.briefing import factual_summary
+from .pipeline.runner import to_indexed_frame
 from .pipeline.sampler import sample_video_keyframes
 from .pipeline.tracker import TemporalEntityTracker
-from .site import ZONES, Zone
-from .time_utils import clock_to_seconds
 from .schemas import (
     ClockTime,
     ExperimentsPayload,
     FramePacket,
-    IndexedFrame,
     InjectEventRequest,
     InjectEventResponse,
     MissionDetail,
@@ -40,9 +38,11 @@ from .schemas import (
     SearchResponse,
     TelemetryPacket,
 )
+from .site import ZONES, Zone
+from .time_utils import clock_to_seconds
 
 
-store = SecurityIndexStore(settings.resolved_db_path)
+store: IndexStore = create_store()
 injection_lock = threading.Lock()
 decode_lock = threading.Lock()  # Large videos need a lot of memory: decode one at a time.
 
@@ -50,10 +50,12 @@ decode_lock = threading.Lock()  # Large videos need a lot of memory: decode one 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings.resolved_missions_dir.mkdir(parents=True, exist_ok=True)
-    from .demo import ensure_demo_missions
     await asyncio.to_thread(store.fail_interrupted)
     await asyncio.to_thread(ensure_demo_missions, store)
-    yield
+    try:
+        yield
+    finally:
+        store.close()
 
 
 app = FastAPI(
@@ -82,8 +84,6 @@ async def refuse_large_upload(request: Request, call_next):
 
 # Ensure media directory exists before StaticFiles mount
 settings.resolved_missions_dir.mkdir(parents=True, exist_ok=True)
-if settings.resolved_db_path.resolve().is_relative_to(settings.resolved_missions_dir.resolve()):
-    raise RuntimeError("DB_PATH must be outside the publicly served MISSIONS_DIR.")
 app.mount(
     "/media/missions",
     StaticFiles(directory=str(settings.resolved_missions_dir)),
@@ -97,8 +97,10 @@ def health() -> dict[str, object]:
         "status": "ok",
         "vlm_configured": bool(settings.gemini_api_key.strip()),
         "vlm_model": settings.gemini_vlm_model,
+        "embed_model": settings.gemini_embed_model,
         "missions_count": len(store.list_missions()),
-        "storage_mode": "ephemeral" if str(settings.resolved_db_path).startswith("/tmp/") else "local_disk",
+        "storage_mode": storage_mode(),
+        "media_ephemeral": str(settings.resolved_missions_dir).startswith("/tmp/"),
         "max_upload_mb": settings.max_upload_mb,
         "max_video_seconds": settings.max_video_seconds,
     }
@@ -131,11 +133,6 @@ def create_simulator_mission(title: str = Query("My simulated patrol", min_lengt
             title=title,
             source_type="simulator",
             one_line_summary="No events yet. Use Simulate event to describe what the camera sees.",
-            video_url=None,
-            total_frames=0,
-            keyframes_analyzed=0,
-            vlm_savings_pct=0.0,
-            alert_count=0,
             created_at=store.now_iso(),
         ),
         frames=[],
@@ -277,28 +274,7 @@ def _inject_event(mission_id: str, req: InjectEventRequest) -> InjectEventRespon
     )
     updated_entities = tracker.get_tracks()
 
-    new_frame_draft = IndexedFrame(
-        id=0,
-        mission_id=mission_id,
-        frame_index=next_index,
-        timestamp_sec=next_sec,
-        clock_time=telemetry.clock_time,
-        zone=telemetry.zone,
-        lat=telemetry.lat,
-        lon=telemetry.lon,
-        altitude_m=telemetry.altitude_m,
-        battery_pct=telemetry.battery_pct,
-        drone_mode=telemetry.drone_mode,
-        caption=analysis.caption,
-        log_line=analysis.log_line,
-        activity=analysis.activity,
-        objects=analysis.objects,
-        hazards=analysis.hazards,
-        image_url=None,
-        motion_score=0.32,
-        is_keyframe=True,
-        analyzer_mode=analysis.analyzer_mode,
-    )
+    new_frame_draft = to_indexed_frame(packet, analysis, frame_id=0)
     new_alerts = build_alerts_for_frame(
         mission_id=mission_id,
         frame_id=0,
@@ -406,7 +382,7 @@ def ask_qa(mission_id: str, req: QARequest) -> QAResponse:
 def get_experiments() -> ExperimentsPayload:
     from experiments.run_benchmarks import load_or_run_benchmarks
 
-    return load_or_run_benchmarks(store)
+    return load_or_run_benchmarks()
 
 
 class _Pages(StaticFiles):

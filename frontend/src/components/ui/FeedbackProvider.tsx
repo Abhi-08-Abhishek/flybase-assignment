@@ -2,9 +2,9 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, X, XCircle } from "lucide-react";
 
-type ToastTone = "emerald" | "rose" | "amber" | "blue";
+type ToastTone = "emerald" | "rose" | "amber";
 
 interface ToastItem {
   id: string;
@@ -17,9 +17,7 @@ interface ToastItem {
 interface ConfirmOptions {
   title: string;
   description: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
-  tone?: "rose" | "amber" | "primary";
+  confirmLabel: string;
 }
 
 interface FeedbackContextValue {
@@ -27,7 +25,6 @@ interface FeedbackContextValue {
     success: (message: string, title?: string) => void;
     error: (message: string, title?: string) => void;
     warning: (message: string, title?: string) => void;
-    info: (message: string, title?: string) => void;
   };
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
 }
@@ -44,7 +41,6 @@ const TONE_META: Record<ToastTone, { bar: string; iconBg: string; icon: React.Co
   emerald: { bar: "bg-emerald-500", iconBg: "border-emerald-200 bg-emerald-50 text-emerald-700", icon: CheckCircle2 },
   rose: { bar: "bg-rose-600", iconBg: "border-rose-200 bg-rose-50 text-rose-700", icon: XCircle },
   amber: { bar: "bg-amber-500", iconBg: "border-amber-200 bg-amber-50 text-amber-700", icon: AlertTriangle },
-  blue: { bar: "bg-blue-600", iconBg: "border-blue-200 bg-blue-50 text-blue-700", icon: Info },
 };
 
 export function FeedbackProvider({ children }: { children: React.ReactNode }) {
@@ -92,7 +88,6 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     success: (m, t) => pushToast("emerald", m, t),
     error: (m, t) => pushToast("rose", m, t),
     warning: (m, t) => pushToast("amber", m, t),
-    info: (m, t) => pushToast("blue", m, t),
   }), [pushToast]);
   const value = useMemo<FeedbackContextValue>(() => ({
     alert: feedbackAlert,
@@ -144,15 +139,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                 role="alertdialog"
                 aria-modal="false"
               >
-                <div
-                  className={`w-1 shrink-0 ${
-                    pendingConfirm.opts.tone === "rose"
-                      ? "bg-rose-600"
-                      : pendingConfirm.opts.tone === "amber"
-                        ? "bg-amber-500"
-                        : "bg-blue-600"
-                  }`}
-                />
+                <div className="w-1 shrink-0 bg-rose-600" />
                 <div className="flex-1 p-3.5">
                   <p className="text-[13px] font-semibold text-slate-900">
                     {pendingConfirm.opts.title}
@@ -169,7 +156,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                       }}
                       className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
-                      {pendingConfirm.opts.cancelLabel ?? "Cancel"}
+                      Cancel
                     </button>
                     <button
                       type="button"
@@ -178,13 +165,9 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                         pendingConfirm.resolve(true);
                         setPendingConfirm(null);
                       }}
-                      className={`rounded-md border px-2.5 py-1 text-[12px] font-medium text-white cursor-pointer ${
-                        pendingConfirm.opts.tone === "rose"
-                          ? "border-rose-600 bg-rose-600 hover:bg-rose-700"
-                          : "border-blue-600 bg-blue-600 hover:bg-blue-700"
-                      }`}
+                      className="rounded-md border border-rose-600 bg-rose-600 px-2.5 py-1 text-[12px] font-medium text-white hover:bg-rose-700 cursor-pointer"
                     >
-                      {pendingConfirm.opts.confirmLabel ?? "Confirm"}
+                      {pendingConfirm.opts.confirmLabel}
                     </button>
                   </div>
                 </div>

@@ -313,7 +313,7 @@ export function EventInjectorModal({
                 placeholder={'[{"timestamp_sec":0,"clock_time":"12:00:00","zone":"garage"}]'}
                 className={`${INPUT_CLS} mt-1 w-full p-2 font-mono text-[12px]`} />
             </label>
-            
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

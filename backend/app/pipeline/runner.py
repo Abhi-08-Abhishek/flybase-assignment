@@ -40,6 +40,25 @@ def _reuse_last_scene(packet: FramePacket, last: FrameAnalysis) -> FrameAnalysis
     })
 
 
+def to_indexed_frame(packet: FramePacket, analysis: FrameAnalysis, frame_id: int) -> IndexedFrame:
+    """Combine telemetry and analysis into the frame that is stored and shown."""
+    return IndexedFrame(
+        id=frame_id,
+        mission_id=packet.mission_id,
+        frame_index=packet.frame_index,
+        **packet.telemetry.model_dump(),
+        caption=analysis.caption,
+        log_line=analysis.log_line,
+        activity=analysis.activity,
+        objects=analysis.objects,
+        hazards=analysis.hazards,
+        image_url=packet.image_url,
+        motion_score=packet.motion_score,
+        is_keyframe=packet.is_keyframe,
+        analyzer_mode=analysis.analyzer_mode,
+    )
+
+
 def run_packets_through_pipeline(
     mission_id: str, packets: list[FramePacket], use_vlm: bool = True,
 ) -> tuple[list[IndexedFrame], list[AlertIncident], list[EntityTrack]]:
@@ -76,42 +95,20 @@ def iter_pipeline(
             else:
                 analysis = _reuse_last_scene(packet, last_analysis)
 
+            visual_observation = packet.is_keyframe and analysis.analyzer_mode != "unavailable"
             repeat_counts, dwell_sec = tracker.update(
                 frame_index=packet.frame_index,
                 telemetry=packet.telemetry,
                 objects=analysis.objects,
-                observed=packet.is_keyframe and analysis.analyzer_mode != "unavailable",
+                observed=visual_observation,
                 behavior=analysis.person_behavior,
                 movement=analysis.activity if analysis.analyzer_mode == "simulator" else "",
             )
 
             frame_id += 1
-            frame_obj = IndexedFrame(
-                id=frame_id,
-                mission_id=mission_id,
-                frame_index=packet.frame_index,
-                timestamp_sec=packet.telemetry.timestamp_sec,
-                clock_time=packet.telemetry.clock_time,
-                zone=packet.telemetry.zone,
-                lat=packet.telemetry.lat,
-                lon=packet.telemetry.lon,
-                altitude_m=packet.telemetry.altitude_m,
-                battery_pct=packet.telemetry.battery_pct,
-                drone_mode=packet.telemetry.drone_mode,
-                caption=analysis.caption,
-                log_line=analysis.log_line,
-                activity=analysis.activity,
-                objects=analysis.objects,
-                hazards=analysis.hazards,
-                image_url=packet.image_url,
-                motion_score=packet.motion_score,
-                is_keyframe=packet.is_keyframe,
-                analyzer_mode=analysis.analyzer_mode,
-            )
-            indexed_frames.append(frame_obj)
+            indexed_frames.append(to_indexed_frame(packet, analysis, frame_id))
 
             # Telemetry safety runs even when expensive visual analysis is skipped.
-            visual_observation = packet.is_keyframe and analysis.analyzer_mode != "unavailable"
             rule_analysis = analysis if visual_observation else FrameAnalysis(caption="", activity="unknown")
             frame_alerts = build_alerts_for_frame(
                 mission_id=mission_id,
@@ -120,6 +117,6 @@ def iter_pipeline(
                 analysis=rule_analysis,
                 repeat_counts=repeat_counts,
                 dwell_sec=dwell_sec,
-                )
+            )
             all_alerts.extend(tracker.new_incidents(frame_alerts, visual_observation))
         yield ProcessedBlock(indexed_frames, all_alerts, tracker.get_tracks())

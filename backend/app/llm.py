@@ -8,6 +8,7 @@ from collections import deque
 from functools import lru_cache
 from typing import Any, Callable
 
+import numpy as np
 from google import genai
 from google.genai import errors, types
 
@@ -15,6 +16,7 @@ from .config import settings
 
 logger = logging.getLogger(__name__)
 PAUSE_SEC = 60
+EMBED_BATCH_SIZE = 100
 _paused_until = 0.0
 _pause_reason: Exception | None = None
 _spent: list = ["", 0]  # UTC day, calls made that day
@@ -88,20 +90,57 @@ def _is_outage(error: Exception) -> bool:
     return code in (401, 403, 429) or code >= 500 or "Timeout" in type(error).__name__
 
 
-def generate(contents: Any, config: types.GenerateContentConfig) -> types.GenerateContentResponse:
-    """Wait for a slot, then call the configured model. Raises on failure, and pauses further calls during an outage."""
+def _record_outage(error: Exception) -> None:
     global _paused_until, _pause_reason
+    if _is_outage(error):
+        _paused_until, _pause_reason = time.monotonic() + PAUSE_SEC, error
+
+
+def _require_client() -> genai.Client:
     client = get_client()
     if client is None:
         raise RuntimeError("No Gemini API key configured")
+    return client
+
+
+def generate(contents: Any, config: types.GenerateContentConfig) -> types.GenerateContentResponse:
+    """Wait for a slot, then call the configured model. Raises on failure, and pauses further calls during an outage."""
+    client = _require_client()
     ensure_available()
     limiter.acquire()
     try:
         return client.models.generate_content(model=settings.gemini_vlm_model, contents=contents, config=config)
     except Exception as exc:
-        if _is_outage(exc):
-            _paused_until, _pause_reason = time.monotonic() + PAUSE_SEC, exc
+        _record_outage(exc)
         raise
+
+
+def _l2_normalize(values: list[float]) -> list[float]:
+    arr = np.asarray(values, dtype=np.float32)
+    norm = float(np.linalg.norm(arr))
+    return (arr / norm).tolist() if norm > 0 else arr.tolist()
+
+
+def embed_texts(texts: list[str], task_type: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
+    """Generate L2-normalized embeddings in batches via the configured Gemini embedding model."""
+    if not texts:
+        return []
+    client = _require_client()
+    vectors: list[list[float]] = []
+    config = types.EmbedContentConfig(output_dimensionality=settings.embed_dim, task_type=task_type)
+    for start in range(0, len(texts), EMBED_BATCH_SIZE):
+        batch = texts[start : start + EMBED_BATCH_SIZE]
+        ensure_available()
+        limiter.acquire()
+        try:
+            response = client.models.embed_content(model=settings.gemini_embed_model, contents=batch, config=config)
+        except Exception as exc:
+            _record_outage(exc)
+            raise
+        if len(response.embeddings or []) != len(batch):
+            raise RuntimeError("Gemini embedding count mismatch")
+        vectors.extend(_l2_normalize(item.values) for item in response.embeddings)
+    return vectors
 
 
 def describe_error(error: Exception) -> str:

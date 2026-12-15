@@ -7,9 +7,9 @@ from google.genai import types
 
 from .. import llm
 from ..config import settings
-from ..index.store import SecurityIndexStore
-from ..schemas import DetectedObject, FrameCitation, IndexedFrame, MissionDetail, QAResponse, QATurn, ToolTraceItem
-from ..time_utils import clock_in_window, clock_to_seconds
+from ..index import IndexStore
+from ..schemas import DetectedObject, FrameCitation, IndexedFrame, MissionDetail, QAResponse, QATurn, SearchMode, ToolTraceItem
+from ..time_utils import clock_in_window
 from ..vocab import content_terms, index_terms, required_groups
 
 NO_EVIDENCE = "No evidence of that in the indexed frames."
@@ -24,9 +24,10 @@ def _line(frame: IndexedFrame) -> str:
 class EvidenceTools:
     """Read-only lookups over one mission. Every call records its trace and the frames it used."""
 
-    def __init__(self, store: SecurityIndexStore, detail: MissionDetail):
+    def __init__(self, store: IndexStore, detail: MissionDetail, search_mode: SearchMode = "hybrid"):
         self._store = store
         self._detail = detail
+        self._search_mode = search_mode
         self.trace: list[ToolTraceItem] = []
         self.citations: dict[int, FrameCitation] = {}
 
@@ -43,7 +44,7 @@ class EvidenceTools:
         Args:
             object_query: Keywords such as 'truck', 'blue Ford F150', 'person', 'fire' or 'loitering'.
         """
-        hits = self._store.search_frames(self._detail.mission.id, query=object_query, mode="fts", limit=12) if content_terms(object_query) else []
+        hits = self._store.search_frames(self._detail.mission.id, query=object_query, mode=self._search_mode, limit=12) if content_terms(object_query) else []
         self._cite(*hits)
         self._record("query_frames_by_object", {"object_query": object_query}, f"{len(hits)} frame(s) matched")
         return "\n".join(f"{_line(h)} {h.caption}" for h in hits) or NO_EVIDENCE
@@ -201,7 +202,7 @@ def _answer_by_rules(tools: EvidenceTools, question: str, zone_words: set[str]) 
 
 
 def answer_mission_question(
-    store: SecurityIndexStore,
+    store: IndexStore,
     mission_id: str,
     question: str,
     history: list[QATurn] | None = None,
@@ -209,7 +210,7 @@ def answer_mission_question(
     detail = store.get_mission_detail(mission_id)
     if detail is None:
         return QAResponse(question=question, answer=f"Mission '{mission_id}' was not found.")
-    tools, mode, reason, answer = EvidenceTools(store, detail), "agent_tools", None, ""
+    tools, mode, reason, answer = EvidenceTools(store, detail, search_mode="hybrid"), "agent_tools", None, ""
     if llm.get_client() is not None:
         try:
             answer = _ask_model(tools, detail, question, history or [])
@@ -217,7 +218,7 @@ def answer_mission_question(
             reason = llm.describe_error(exc)
     if not answer:
         # Start clean so evidence from a half-finished model attempt is not shown.
-        tools, mode = EvidenceTools(store, detail), "grounded_fallback"
+        tools, mode = EvidenceTools(store, detail, search_mode="fts"), "grounded_fallback"
         zone_words = {word for f in detail.frames for word in content_terms(f.zone.replace("_", " "))}
         answer = _answer_by_rules(tools, question, zone_words)
     # Frames named in the answer come first, so their buttons are always shown.

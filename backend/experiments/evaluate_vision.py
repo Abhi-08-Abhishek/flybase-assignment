@@ -1,7 +1,7 @@
 """Compare ways of calling the vision model on real clips, scored against human labels.
 
 Run `python -m experiments.evaluate_vision` with a Gemini key. It saves raw predictions, so scores can be
-recalculated when labels change without calling the model again. Labels come from `label_sheet.py`.
+recalculated when labels change without calling the model again.
 """
 from __future__ import annotations
 

@@ -33,7 +33,6 @@ export function FrameIndexTable({
   useEffect(() => {
     // New frames arrive during analysis; do not replace results the operator searched for.
     if (!query.trim() && !zone && !fromClock && !toClock) setRows(initialFrames);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialFrames, missionId]);
 
   const runSearch = async (nextQuery = query, nextZone = zone, nextMode = mode) => {

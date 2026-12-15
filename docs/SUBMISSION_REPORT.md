@@ -22,10 +22,10 @@ A guard cannot watch hours of patrol video. This agent watches it, writes down w
 2. **Burst analysis.** Gemini gets 6 frames in one call, with a list of objects already seen. It can then say "this is still vehicle V1" instead of inventing a new car.
 3. **Object memory.** Plain code checks the AI's claim. If the AI says a blue car is the known white car, the code rejects it. Memory counts visits, people at once, and how long a person stays.
 4. **Alert rules.** The AI reports what it sees, such as a fire or a person. Fixed rules then decide the alert. For loitering, the AI's word is not enough: the person must really stay 30 seconds. The AI can also reword the suggested action.
-5. **Evidence store.** SQLite saves results after each burst, so logs and alerts appear while the video is still being processed.
-6. **Questions.** Gemini picks read-only lookups and answers with frame links. Links that the lookups did not return are removed.
+5. **Evidence store.** PostgreSQL (B-tree + GIN full-text) and Pinecone (`gemini-embedding-001`, 768-dim cosine) save results after each burst, while MP4/JPEG files live under `MISSIONS_DIR`, so logs and alerts appear while the video is still being processed.
+6. **Questions.** Gemini picks read-only tools backed by hybrid PostgreSQL (`GIN`) + Pinecone (`gemini-embedding-001`, `768`-dim) search and answers with `[Frame #id]` citations; any frame link not returned by the tools is stripped.
 
-If the AI fails, a frame is marked "unavailable". It is never marked "clear". Typed text that the app does not understand is logged as "Unrecognised observation". Without an AI key, the typed-event simulator, search and basic questions still work.
+If the AI fails, a frame is marked "unavailable". It is never marked "clear". Typed text that the app does not understand is logged as "Unrecognised observation". Without live Gemini quota, the typed-event simulator, PostgreSQL FTS search, and deterministic grounded fallback Q&A still work.
 
 ### Alerts
 
@@ -38,10 +38,10 @@ If the AI fails, a frame is marked "unavailable". It is never marked "clear". Ty
 
 | Choice | Reason | What I gave up |
 | --- | --- | --- |
-| Gemini Flash-Lite, not CLIP or BLIP | It reads several images in order, returns structured data and also answers questions. CLIP only scores text against an image, and BLIP describes one image at a time. | Needs internet and has a cost. I did not test CLIP or BLIP. |
+| Gemini Flash-Lite + `gemini-embedding-001` (`768`-d), not CLIP/BLIP | Reads 6 ordered images per call, returns structured JSON, embeds bursts in one batch, and runs tool-calling Q&A | Needs API connectivity and quota; CLIP/BLIP were not benchmarked |
 | Six frames per call | Fewer calls, and the model sees movement | One failed call affects 6 frames |
 | Rules for alerts | Same input, same alert. Easy to test and explain | New alert types need code |
-| SQLite | One file, with full-text search included | One server only |
+| Postgres + Pinecone + Disk media | ACID relational + GIN full-text in Postgres, managed ANN cosine search in Pinecone, MP4/JPEGs on disk | Media files still stay per-node unless moved to S3/object storage |
 
 ## 3. What I tested
 
@@ -109,7 +109,7 @@ These are calculations from the car park clip, not a load test. Each drone flies
 The free limit of 15 calls a minute covers about 3 such drones at most. A daily limit can be lower: one drone needs about 2,100 calls in 8 hours. For more:
 
 - **Processing:** replace the two in-process workers with a queue and separate workers.
-- **Storage:** move from SQLite and local files to Postgres and object storage.
+- **Storage:** move MP4/JPEG media from local `MISSIONS_DIR` to object storage (S3/R2/GCS); metadata and vectors already run on PostgreSQL + Pinecone.
 - **Cost:** run a small detector on the drone or dock, and send only interesting bursts to the AI.
 - **Access:** add login and separate customers. The demo has neither.
 

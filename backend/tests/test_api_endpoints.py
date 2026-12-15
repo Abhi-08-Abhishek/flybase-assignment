@@ -5,7 +5,6 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 import app.main as main_mod
-from app.index.store import SecurityIndexStore
 
 
 def _make_tiny_mp4(path: Path) -> None:
@@ -22,10 +21,9 @@ def _make_tiny_mp4(path: Path) -> None:
         writer.release()
 
 
-def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, monkeypatch):
-    isolated_store = SecurityIndexStore(tmp_path / "api_test.db")
+def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, monkeypatch, pg_store):
     isolated_missions = tmp_path / "missions"
-    monkeypatch.setattr(main_mod, "store", isolated_store)
+    monkeypatch.setattr(main_mod, "store", pg_store)
     monkeypatch.setattr(main_mod.settings, "missions_dir", str(isolated_missions))
 
     with TestClient(main_mod.app) as client:

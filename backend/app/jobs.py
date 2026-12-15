@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 from .config import settings
-from .index.store import MissionDeleted, SecurityIndexStore
+from .index import IndexStore, MissionDeleted
 from .pipeline.briefing import build_briefing
 from .pipeline.runner import iter_pipeline
 from .pipeline.tracker import TemporalEntityTracker
@@ -17,10 +17,6 @@ logger = logging.getLogger(__name__)
 MAX_ACTIVE = 2
 _active = 0
 _lock = threading.Lock()
-
-
-def active_count() -> int:
-    return _active
 
 
 def reserve() -> bool:
@@ -39,12 +35,12 @@ def release() -> None:
         _active -= 1
 
 
-def start(store: SecurityIndexStore, mission_id: str, title: str, packets: list[FramePacket], media_dir: Path) -> None:
+def start(store: IndexStore, mission_id: str, title: str, packets: list[FramePacket], media_dir: Path) -> None:
     """Process in a reserved slot. Daemon thread: a shutdown is recorded at the next startup."""
     threading.Thread(target=_run, args=(store, mission_id, title, packets, media_dir), daemon=True).start()
 
 
-def _run(store: SecurityIndexStore, mission_id: str, title: str, packets: list[FramePacket], media_dir: Path) -> None:
+def _run(store: IndexStore, mission_id: str, title: str, packets: list[FramePacket], media_dir: Path) -> None:
     try:
         frames: list[IndexedFrame] = []
         alerts: list[AlertIncident] = []

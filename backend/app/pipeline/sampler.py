@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..schemas import BoundingBox, FramePacket, TelemetryPacket
+from ..schemas import FramePacket, TelemetryPacket
 from ..time_utils import clock_to_seconds, format_clock
 
 
@@ -22,40 +22,15 @@ class SamplingStats:
         return round((1.0 - (self.keyframes_kept / self.total_frames)) * 100.0, 1)
 
 
-def _compute_frame_delta_and_boxes(
-    prev_gray: np.ndarray | None,
-    curr_bgr: np.ndarray,
-) -> tuple[float, np.ndarray, list[BoundingBox]]:
-    """Return normalized motion delta [0..1], current grayscale, and active motion boxes."""
-    gray = cv2.cvtColor(curr_bgr, cv2.COLOR_BGR2GRAY)
-    gray_blur = cv2.GaussianBlur(gray, (9, 9), 0)
+def _motion_score(prev_gray: np.ndarray | None, curr_bgr: np.ndarray) -> tuple[float, np.ndarray]:
+    """Return how much changed since the last keyframe [0..1], and the current blurred grayscale."""
+    gray = cv2.GaussianBlur(cv2.cvtColor(curr_bgr, cv2.COLOR_BGR2GRAY), (9, 9), 0)
     if prev_gray is None:
-        return 1.0, gray_blur, []
-
-    diff = cv2.absdiff(prev_gray, gray_blur)
-    _, thresh = cv2.threshold(diff, 22, 255, cv2.THRESH_BINARY)
+        return 1.0, gray
+    _, thresh = cv2.threshold(cv2.absdiff(prev_gray, gray), 22, 255, cv2.THRESH_BINARY)
     thresh = cv2.dilate(thresh, None, iterations=2)
     motion_ratio = float(np.count_nonzero(thresh)) / float(thresh.size)
-
-    # Pixel-difference motion regions (not object detector bounding boxes).
-    h, w = curr_bgr.shape[:2]
-    contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    boxes: list[BoundingBox] = []
-    min_area = (h * w) * 0.004
-    for cnt in contours:
-        if cv2.contourArea(cnt) < min_area:
-            continue
-        x, y, bw, bh = cv2.boundingRect(cnt)
-        boxes.append(
-            BoundingBox(
-                x=round(x / w, 3),
-                y=round(y / h, 3),
-                w=round(bw / w, 3),
-                h=round(bh / h, 3),
-                label="motion_region",
-            )
-        )
-    return round(min(motion_ratio * 4.0, 1.0), 4), gray_blur, boxes
+    return round(min(motion_ratio * 4.0, 1.0), 4), gray
 
 
 def sample_video_keyframes(
@@ -131,9 +106,7 @@ def sample_video_keyframes(
                         drone_mode="SIMULATED_TELEMETRY",
                     )
 
-                motion_score, curr_gray, boxes = _compute_frame_delta_and_boxes(
-                    prev_kept_gray, frame_bgr
-                )
+                motion_score, curr_gray = _motion_score(prev_kept_gray, frame_bgr)
                 zone_changed = prev_zone is not None and telemetry.zone != prev_zone
                 heartbeat_due = (sec_idx - last_kept_sec) >= heartbeat_sec
                 is_keyframe = (
@@ -162,7 +135,6 @@ def sample_video_keyframes(
                         image_url=f"/media/missions/{mission_id}/frames/{thumb_name}",
                         motion_score=motion_score,
                         is_keyframe=is_keyframe,
-                        motion_boxes=boxes,
                     )
                 )
                 sec_idx += 1

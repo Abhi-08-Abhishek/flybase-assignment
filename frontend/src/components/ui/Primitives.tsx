@@ -90,16 +90,14 @@ export function IconButton({
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   onClick: () => void;
-  tone?: "secondary" | "blue" | "rose";
+  tone?: "secondary" | "rose";
   spin?: boolean;
   disabled?: boolean;
 }) {
   const toneCls =
-    tone === "blue"
-      ? "text-slate-500 hover:bg-blue-50 hover:text-blue-700"
-      : tone === "rose"
-        ? "text-slate-500 hover:bg-rose-50 hover:text-rose-700"
-        : "text-slate-500 hover:bg-slate-100 hover:text-slate-900";
+    tone === "rose"
+      ? "text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900";
 
   return (
     <button

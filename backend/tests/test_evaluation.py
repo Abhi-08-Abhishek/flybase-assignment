@@ -31,7 +31,7 @@ def test_saved_benchmarks_are_used_only_for_the_same_code(tmp_path, monkeypatch)
     path = tmp_path / "benchmarks.json"
     monkeypatch.setattr(bench, "BENCHMARKS_PATH", path)
     fresh = bench.ExperimentsPayload(
-        generated_at="now", sampling_ablation=[], vision_comparison=[], alerting_comparison=[], pytest_cases=[],
+        generated_at="now", sampling_ablation=[], alerting_comparison=[], pytest_cases=[],
         dataset_description="computed", methodology="", scenario_results=[],
     )
     monkeypatch.setattr(bench, "_run", lambda: fresh)

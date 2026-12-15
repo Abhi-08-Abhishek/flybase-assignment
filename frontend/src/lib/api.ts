@@ -50,11 +50,7 @@ export const api = {
   site: () => apiFetch<SiteZone[]>("/api/site"),
   listMissions: () => apiFetch<MissionInfo[]>("/api/missions"),
   getMission: (id: string) => apiFetch<MissionDetail>(`/api/missions/${encodeURIComponent(id)}`),
-  createSimulator: (title?: string) =>
-    apiFetch<MissionDetail>(
-      `/api/missions/simulator${title ? `?title=${encodeURIComponent(title)}` : ""}`,
-      { method: "POST" }
-    ),
+  createSimulator: () => apiFetch<MissionDetail>("/api/missions/simulator", { method: "POST" }),
   deleteMission: (id: string) =>
     apiFetch<{ status: string; mission_id: string }>(`/api/missions/${encodeURIComponent(id)}`, {
       method: "DELETE",
@@ -74,7 +70,6 @@ export const api = {
     missionId: string,
     params: {
       q?: string;
-      object_tag?: string;
       zone?: string;
       from_clock?: string;
       to_clock?: string;
@@ -83,7 +78,6 @@ export const api = {
   ) => {
     const qs = new URLSearchParams();
     if (params.q) qs.set("q", params.q);
-    if (params.object_tag) qs.set("object_tag", params.object_tag);
     if (params.zone) qs.set("zone", params.zone);
     if (params.from_clock) qs.set("from_clock", params.from_clock);
     if (params.to_clock) qs.set("to_clock", params.to_clock);
@@ -99,6 +93,6 @@ export const api = {
       body: JSON.stringify({ question, history }),
     }),
   getExperiments: () => apiFetch<ExperimentsPayload>("/api/experiments"),
-  streamUrl: (missionId: string, delayMs = 200) =>
+  streamUrl: (missionId: string, delayMs: number) =>
     `${API_BASE}/api/missions/${encodeURIComponent(missionId)}/stream?delay_ms=${delayMs}`,
 };
