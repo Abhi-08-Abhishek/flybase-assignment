@@ -2,6 +2,7 @@
 
 import React from "react";
 import { AlertTriangle, Car, FileText, ShieldAlert, User } from "lucide-react";
+import { plain } from "@/lib/labels";
 import type { AlertIncident, EntityTrack, IndexedFrame } from "@/types/mission";
 import { clickableRowProps, StatusPill } from "./ui/Primitives";
 
@@ -86,9 +87,9 @@ export function IntelligencePanels({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <StatusPill label={al.severity} tone={al.severity} />
-                    <span className="font-mono text-[12px] text-slate-500">
-                      {al.rule_id}
+                    <StatusPill label={plain(al.severity)} tone={al.severity} />
+                    <span className="text-[12px] font-medium text-slate-600">
+                      {plain(al.rule_id)}
                     </span>
                   </div>
                   <span className="font-mono text-[12px] text-slate-500 tabular-nums">

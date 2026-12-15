@@ -14,6 +14,7 @@ import {
   Radio,
 } from "lucide-react";
 import { mediaUrl } from "@/lib/api";
+import { plain } from "@/lib/labels";
 import type { AlertIncident, IndexedFrame, MissionInfo } from "@/types/mission";
 import { IconButton, StatusPill } from "./ui/Primitives";
 
@@ -88,7 +89,7 @@ export function VideoTelemetryHud({
                 }`}
               >
                 <Film className="h-3 w-3" />
-                MP4
+                Video
               </button>
             </div>
           )}
@@ -147,7 +148,7 @@ export function VideoTelemetryHud({
               Frame #{activeFrame.id} · {activeFrame.clock_time} ({activeFrame.timestamp_sec}s)
             </span>
             <span className="font-mono text-emerald-300 tabular-nums">
-              Motion {(activeFrame.motion_score * 100).toFixed(1)}%
+              Movement {(activeFrame.motion_score * 100).toFixed(1)}%
             </span>
           </div>
         )}
@@ -156,42 +157,18 @@ export function VideoTelemetryHud({
       {/* Synchronized Telemetry Readout */}
       {activeFrame && (
         <div className="grid grid-cols-2 gap-px border-t border-slate-200 bg-slate-200 sm:grid-cols-4">
-          <div className="bg-white px-3 py-2">
-            <div className="flex items-center gap-1 text-[12px] font-medium text-slate-500">
-              <MapPin className="h-3 w-3 text-blue-600" />
-              Zone
+          {[
+            { icon: MapPin, name: "Zone", value: activeFrame.zone.replaceAll("_", " "), note: activeFrame.clock_time },
+            { icon: Compass, name: "Altitude", value: `${activeFrame.altitude_m.toFixed(0)} m`, note: `${activeFrame.lat.toFixed(4)}, ${activeFrame.lon.toFixed(4)}` },
+            { icon: Battery, name: "Battery", value: `${activeFrame.battery_pct}%`, note: plain(activeFrame.drone_mode) },
+            { icon: Activity, name: "Analysed by", value: plain(activeFrame.analyzer_mode), note: plain(activeFrame.activity) },
+          ].map(({ icon: Icon, name, value, note }) => (
+            <div key={name} className="bg-white px-3 py-2 text-[12px]">
+              <div className="flex items-center gap-1 text-slate-500"><Icon className="h-3 w-3 text-blue-600" />{name}</div>
+              <div className="mt-0.5 text-[13px] font-semibold text-slate-900 tabular-nums">{value}</div>
+              <div className="text-slate-500 tabular-nums">{note}</div>
             </div>
-            <div className="mt-0.5 truncate font-mono text-[12px] font-semibold text-slate-900">
-              {activeFrame.zone.replaceAll("_", " ")}
-            </div>
-          </div>
-          <div className="bg-white px-3 py-2">
-            <div className="flex items-center gap-1 text-[12px] font-medium text-slate-500">
-              <Compass className="h-3 w-3 text-blue-600" />
-              Altitude / GPS
-            </div>
-            <div className="mt-0.5 truncate font-mono text-[12px] font-semibold text-slate-900 tabular-nums">
-              {activeFrame.altitude_m.toFixed(1)}m · {activeFrame.lat.toFixed(3)},{activeFrame.lon.toFixed(3)}
-            </div>
-          </div>
-          <div className="bg-white px-3 py-2">
-            <div className="flex items-center gap-1 text-[12px] font-medium text-slate-500">
-              <Battery className="h-3 w-3 text-emerald-600" />
-              Battery / Mode
-            </div>
-            <div className="mt-0.5 truncate font-mono text-[12px] font-semibold text-slate-900 tabular-nums">
-              {activeFrame.battery_pct}% · {activeFrame.drone_mode}
-            </div>
-          </div>
-          <div className="bg-white px-3 py-2">
-            <div className="flex items-center gap-1 text-[12px] font-medium text-slate-500">
-              <Activity className="h-3 w-3 text-amber-600" />
-              Analyzer
-            </div>
-            <div className="mt-0.5 truncate font-mono text-[12px] font-semibold text-slate-900">
-              {activeFrame.analyzer_mode} · {activeFrame.activity}
-            </div>
-          </div>
+          ))}
         </div>
       )}
 

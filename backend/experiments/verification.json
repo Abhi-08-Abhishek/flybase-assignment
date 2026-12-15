@@ -1,6 +1,6 @@
 {
-  "source_sha256": "4b57bc2f2d48ca8b1390b5894501d359fa4491f9adeded7ae8898d54a4c72ead",
-  "generated_at": "2026-12-15T06:12:06.750029+00:00",
+  "source_sha256": "c09104e9c94f9dcfd88c36aeba4dd5c0f7aac20c967fcebeaf6f595542e5d88c",
+  "generated_at": "2026-12-15T06:53:21.365302+00:00",
   "exit_code": 0,
   "cases": [
     {
@@ -113,6 +113,10 @@
     },
     {
       "test": "test_clip_without_vehicles_has_no_invented_percentages",
+      "status": "passed"
+    },
+    {
+      "test": "test_saved_benchmarks_are_used_only_for_the_same_code",
       "status": "passed"
     },
     {

@@ -18,6 +18,7 @@ from app.schemas import AlertBenchmarkRow, ExperimentMetricRow, ExperimentsPaylo
 from .evaluate_vision import METHODS, clip_packets, vision_report
 
 VERIFICATION_PATH = Path(__file__).with_name("verification.json")
+BENCHMARKS_PATH = Path(__file__).with_name("benchmarks.json")
 
 
 def source_fingerprint() -> str:
@@ -155,14 +156,23 @@ def _run() -> ExperimentsPayload:
         generated_at=datetime.now(timezone.utc).isoformat(), sampling_ablation=_benchmark_sampling(usd),
         vision_comparison=_text_parser_measurement(), alerting_comparison=alerting, pytest_cases=[], vision_runs=vision,
         dataset_description="Real clips: a 54-second car park seen from above (Intel sample-videos, CC BY 4.0) and 24 seconds of busy street CCTV (OpenCV sample). Neither is drone footage.",
-        methodology=f"AI runs were recorded once and saved with their token counts. Sampling and the {len(outcomes)} authored text-to-alert scenarios run live on this server without AI. Two short clips cannot prove accuracy in other places, weather or light.",
+        methodology=f"AI runs were recorded once and saved with their token counts. Sampling and the {len(outcomes)} authored text-to-alert scenarios were measured with the saved test run, without AI. Two short clips cannot prove accuracy in other places, weather or light.",
         scenario_results=outcomes,
     )
+
+
+def _saved() -> ExperimentsPayload | None:
+    """Results saved by experiments.verify for exactly this code; a small server would need a minute to repeat them."""
+    try:
+        report = json.loads(BENCHMARKS_PATH.read_text(encoding="utf-8"))
+        return ExperimentsPayload.model_validate(report["results"]) if report["source_sha256"] == source_fingerprint() else None
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def load_or_run_benchmarks(store=None, force: bool = False) -> ExperimentsPayload:
     if force:
         _run.cache_clear()
-    payload = _run().model_copy(deep=True)
+    payload = (None if force else _saved()) or _run().model_copy(deep=True)
     payload.pytest_cases = verified_tests()
     return payload

@@ -8,7 +8,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
-from .run_benchmarks import BACKEND_ROOT, VERIFICATION_PATH, source_fingerprint
+from .run_benchmarks import BACKEND_ROOT, BENCHMARKS_PATH, VERIFICATION_PATH, load_or_run_benchmarks, source_fingerprint
 
 
 def main() -> int:
@@ -25,6 +25,8 @@ def main() -> int:
         if before != source_fingerprint():
             raise RuntimeError("Backend source changed during verification; rerun the checks.")
         VERIFICATION_PATH.write_text(json.dumps({"source_sha256": before, "generated_at": datetime.now(timezone.utc).isoformat(), "exit_code": result.returncode, "cases": cases}, indent=2), encoding="utf-8")
+        results = load_or_run_benchmarks(force=True).model_dump(mode="json")
+        BENCHMARKS_PATH.write_text(json.dumps({"source_sha256": before, "results": {**results, "pytest_cases": []}}, indent=1), encoding="utf-8")
         return result.returncode
 
 

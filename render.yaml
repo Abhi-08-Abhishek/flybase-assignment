@@ -1,14 +1,13 @@
-# Render Blueprint: one web service with a disk, because missions live in SQLite and local files.
+# Render Blueprint: one web service from the Dockerfile, on the free plan.
+# Free: sleeps after 15 quiet minutes, and uploads are lost when it sleeps or redeploys. The samples always come back.
+# Paid: set plan to 0.5c-512mb, remove DB_PATH and MISSIONS_DIR below, and add
+#   disk: { name: missions, mountPath: /app/backend/data, sizeGB: 1 }
 services:
   - type: web
     name: drone-security-analyst
     runtime: docker
-    plan: 0.5c-512mb # Smallest plan that does not sleep. A disk needs a paid plan.
+    plan: free
     healthCheckPath: /api/health
-    disk:
-      name: missions
-      mountPath: /app/backend/data
-      sizeGB: 1
     envVars:
       - key: GEMINI_API_KEY
         sync: false # Typed in the Render dashboard, never stored in git.
@@ -17,8 +16,8 @@ services:
       - key: GEMINI_DAILY_CALLS
         value: "500" # Stops a visitor from using up the budget. Adjust to your plan.
       - key: MAX_STORED_UPLOADS
-        value: "10" # The disk is 1 GB. The oldest uploads are deleted first.
-      - key: MAX_VIDEO_SECONDS
-        value: "120"
-      - key: MAX_UPLOAD_MB
-        value: "50"
+        value: "10" # The oldest uploads are deleted first.
+      - key: DB_PATH
+        value: /tmp/drone/patrols.db # The page tells visitors that uploads are temporary.
+      - key: MISSIONS_DIR
+        value: /tmp/drone/missions

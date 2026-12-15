@@ -49,7 +49,7 @@ Paste this with a video upload to set the zone and time through the flight. `alt
 From `backend`:
 
 ```powershell
-.\.venv\Scripts\python.exe -m experiments.verify           # all tests; saves the result shown on the Experiments page
+.\.venv\Scripts\python.exe -m experiments.verify           # all tests; saves the results shown on the Experiments page
 .\.venv\Scripts\python.exe -m experiments.evaluate_vision  # compares three AI methods; needs a key and costs a few cents
 ```
 
@@ -57,7 +57,11 @@ Tests never call the AI. Run `experiments.verify` after every backend change, be
 
 ## Deploy
 
-`render.yaml` describes one Render web service with a disk. Any host that runs one container with a disk at `/app/backend/data` also works. Set `GEMINI_API_KEY` as a secret, and `GEMINI_RPM` to your plan's calls per minute. `GEMINI_DAILY_CALLS` and `MAX_STORED_UPLOADS` limit cost and disk use.
+On Render: **New → Blueprint**, choose this repository and enter `GEMINI_API_KEY`. `render.yaml` uses the free plan: it sleeps after 15 quiet minutes, and uploads are temporary. The file explains how to use a paid plan with a disk.
+
+Any host that runs one container also works. Set `GEMINI_API_KEY` as a secret, and `GEMINI_RPM` to your plan's calls per minute. `GEMINI_DAILY_CALLS` and `MAX_STORED_UPLOADS` limit cost and disk use.
+
+Serverless hosts such as Vercel are not suitable: their instances do not share files, so uploads disappear.
 
 Run **one** instance: missions live in SQLite and local files. The demo has no login, so every visitor can see uploaded videos. Do not upload private footage.
 

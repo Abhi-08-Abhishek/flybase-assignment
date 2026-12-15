@@ -23,3 +23,19 @@ def test_clip_without_vehicles_has_no_invented_percentages():
     result = score(labels, {"distinct_vehicles": 0, "frames": predicted(("vlm", 0, []))})
     assert result["vehicle_precision_pct"] is None and result["vehicle_recall_pct"] is None
     assert result["worst_frames"] == []
+
+
+def test_saved_benchmarks_are_used_only_for_the_same_code(tmp_path, monkeypatch):
+    import json
+    import experiments.run_benchmarks as bench
+    path = tmp_path / "benchmarks.json"
+    monkeypatch.setattr(bench, "BENCHMARKS_PATH", path)
+    fresh = bench.ExperimentsPayload(
+        generated_at="now", sampling_ablation=[], vision_comparison=[], alerting_comparison=[], pytest_cases=[],
+        dataset_description="computed", methodology="", scenario_results=[],
+    )
+    monkeypatch.setattr(bench, "_run", lambda: fresh)
+    path.write_text(json.dumps({"source_sha256": bench.source_fingerprint(), "results": {**fresh.model_dump(), "dataset_description": "saved"}}), encoding="utf-8")
+    assert bench.load_or_run_benchmarks().dataset_description == "saved"
+    path.write_text(path.read_text(encoding="utf-8").replace(bench.source_fingerprint(), "old code"), encoding="utf-8")
+    assert bench.load_or_run_benchmarks().dataset_description == "computed"

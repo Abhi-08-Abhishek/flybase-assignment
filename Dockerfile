@@ -27,7 +27,8 @@ COPY --from=frontend-builder /build/frontend/out /app/frontend/out
 
 RUN mkdir -p /app/backend/data/missions
 
-ENV PORT=9005
+# Safe limits for a small public server; the host can override them.
+ENV PORT=9005 MAX_VIDEO_SECONDS=120 MAX_UPLOAD_MB=50
 EXPOSE 9005
 
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-9005}"]

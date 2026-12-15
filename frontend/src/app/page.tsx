@@ -44,6 +44,9 @@ export default function SecurityWorkbenchPage() {
   const [modalMode, setModalMode] = useState<"inject" | "upload">("inject");
   const eventSourceRef = useRef<EventSource | null>(null);
 
+  /** The real-video sample, not another visitor's patrol. */
+  const sampleOf = (list: MissionInfo[]) => list.find((m) => m.is_demo && m.source_type === "video") ?? list[0];
+
   const loadMission = useCallback(
     async (missionId: string) => {
       try {
@@ -72,8 +75,7 @@ export default function SecurityWorkbenchPage() {
         setLimits({max_upload_mb: health.max_upload_mb, max_video_seconds: health.max_video_seconds});
         setMissions(list);
         if (list.length > 0) {
-          // Start on the real-video sample, not on another visitor's upload.
-          const first = list.find((m) => m.is_demo && m.source_type === "video") ?? list[0];
+          const first = sampleOf(list);
           setSelectedId(first.id);
           const d = await api.getMission(first.id);
           if (active) {
@@ -121,8 +123,14 @@ export default function SecurityWorkbenchPage() {
       } catch (err) {
         if (!active) return;
         if (err instanceof Error && err.message === "Mission not found") {
-          setMissions((prev) => prev.filter((m) => m.id !== detail.mission.id));
-          setDetail(null);
+          const list = await api.listMissions().catch(() => [] as MissionInfo[]);
+          if (!active) return;
+          setMissions(list);
+          alert.error("This patrol is no longer on the server. It was deleted, or the server restarted.", "Patrol not found");
+          const next = sampleOf(list);
+          setSelectedId(next?.id ?? "");
+          if (next) await loadMission(next.id);
+          else setDetail(null);
         } else {
           setDetail({ ...detail }); // Connection problem: try again after the next pause.
         }
@@ -132,7 +140,7 @@ export default function SecurityWorkbenchPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [detail, alert]);
+  }, [detail, alert, loadMission]);
 
   const handleSelectMission = async (id: string) => {
     eventSourceRef.current?.close();
@@ -242,8 +250,9 @@ export default function SecurityWorkbenchPage() {
       const remaining = missions.filter((m) => m.id !== detail.mission.id);
       setMissions(remaining);
       if (remaining.length > 0) {
-        setSelectedId(remaining[0].id);
-        await loadMission(remaining[0].id);
+        const next = sampleOf(remaining);
+        setSelectedId(next.id);
+        await loadMission(next.id);
       } else {
         setSelectedId("");
         setDetail(null);
@@ -387,8 +396,7 @@ export default function SecurityWorkbenchPage() {
           </div>
         ) : (
           <div className="mx-auto flex max-w-[1600px] flex-col gap-4">
-            {storageMode === "ephemeral" && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">Temporary demo storage: uploaded missions may reset. The built-in sample is restored automatically.</p>}
-            {detail.mission.is_demo && <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-900">{detail.mission.source_type === "video" ? `Real video, read-only sample. ${detail.mission.status_detail} Video: Intel sample-videos, CC BY 4.0.` : "Simulated sample, read-only: text descriptions instead of video. Use Simulate event to start your own."}</p>}
+            {(detail.mission.is_demo || storageMode === "ephemeral") && <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-900">{detail.mission.is_demo && (detail.mission.source_type === "video" ? `Real video, read-only sample. ${detail.mission.status_detail} Video: Intel sample-videos, CC BY 4.0.` : "Simulated sample, read-only: text descriptions instead of video. Use Simulate event to start your own.")}{storageMode === "ephemeral" && " Your own patrols are temporary on this demo server."}</p>}
             {detail.mission.status === "processing" && (
               <div role="status" className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] font-medium text-blue-900">
                 Analysing: {detail.frames.length} of {detail.mission.expected_frames} frames. Logs and alerts appear as they are found.
