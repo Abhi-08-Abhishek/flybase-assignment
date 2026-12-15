@@ -2,6 +2,8 @@
 
 An agent that watches patrol video, logs what it sees, raises alerts and answers questions with links to the evidence.
 
+**Live app:** https://drone-security-analyst-9pvp.onrender.com (free server: the first visit can take about a minute)
+
 ![Architecture](docs/diagrams/architecture.svg)
 
 - **Burst analysis:** Gemini sees 6 frames in one call, with a list of objects already seen.

@@ -2,7 +2,7 @@
 
 > Draft. Replace every **[Your words]** part, then remove this line.
 
-Live app: **[link]** · Video: **[link]** · Code: https://github.com/Abhi-08-Abhishek/flybase-assignment
+Live app: https://drone-security-analyst-9pvp.onrender.com · Video: **[link]** · Code: https://github.com/Abhi-08-Abhishek/flybase-assignment
 
 ## 1. What it does for a property owner
 
@@ -119,6 +119,7 @@ The free limit of 15 calls a minute covers about 3 such drones at most. A daily 
 - Clock, GPS and battery are simulated. The app is not connected to a drone.
 - Typed events use a fixed word list. Unknown words are shown as "Unrecognised", without an alert.
 - People are counted, not identified. Two people who swap places look the same.
+- Two similar cars that appear within 30 seconds can be counted as one. This happened with two white cars in a test upload.
 - A short event between two selected frames can be missed.
 - Two short clips cannot prove accuracy at night, in rain or at another site.
 
