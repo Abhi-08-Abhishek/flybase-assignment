@@ -15,14 +15,24 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_vlm_model: str = "gemini-3.5-flash-lite"
-    gemini_embed_model: str = "gemini-embedding-001"
+    gemini_rpm: int = 15
+    gemini_daily_calls: int = 0  # 0 = no daily limit
+    burst_size: int = 6
     motion_threshold: float = 0.045
+    min_keyframe_gap_sec: int = 2
     heartbeat_sec: int = 8
-    loiter_consecutive_frames: int = 3
+    loiter_dwell_sec: int = 30
+    person_gap_sec: int = 90
+    night_start_hour: int = 22
+    night_end_hour: int = 5
     cors_origins: str = "http://localhost:3005,http://127.0.0.1:3005"
     db_path: str = "data/security_analyst.db"
     missions_dir: str = "data/missions"
     frontend_export_dir: str = "../frontend/out"
+    max_upload_mb: int = 100
+    max_video_seconds: int = 600
+    max_stored_uploads: int = 0  # 0 = keep all; otherwise the oldest uploads are deleted
+    reentry_absence_sec: int = 30
 
     @property
     def resolved_db_path(self) -> Path:

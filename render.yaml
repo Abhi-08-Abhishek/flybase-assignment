@@ -1,0 +1,24 @@
+# Render Blueprint: one web service with a disk, because missions live in SQLite and local files.
+services:
+  - type: web
+    name: drone-security-analyst
+    runtime: docker
+    plan: 0.5c-512mb # Smallest plan that does not sleep. A disk needs a paid plan.
+    healthCheckPath: /api/health
+    disk:
+      name: missions
+      mountPath: /app/backend/data
+      sizeGB: 1
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false # Typed in the Render dashboard, never stored in git.
+      - key: GEMINI_RPM
+        value: "15" # Raise this when the key has a paid plan.
+      - key: GEMINI_DAILY_CALLS
+        value: "500" # Stops a visitor from using up the budget. Adjust to your plan.
+      - key: MAX_STORED_UPLOADS
+        value: "10" # The disk is 1 GB. The oldest uploads are deleted first.
+      - key: MAX_VIDEO_SECONDS
+        value: "120"
+      - key: MAX_UPLOAD_MB
+        value: "50"

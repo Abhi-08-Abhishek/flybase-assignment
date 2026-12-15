@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 import cv2
 import numpy as np
@@ -31,10 +32,12 @@ def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, m
         health = client.get("/api/health")
         assert health.status_code == 200
         assert health.json()["status"] == "ok"
-        assert health.json()["missions_count"] == 0
+        assert health.json()["missions_count"] == 2
 
-        # Starts completely empty (no dummy default missions)
-        assert client.get("/api/missions").json() == []
+        # An explicitly simulated, protected sample is ready for reviewers.
+        demos = client.get("/api/missions").json()
+        assert len(demos) == 2 and all(m["is_demo"] for m in demos)
+        assert client.delete(f"/api/missions/{demos[0]['id']}").status_code == 403
 
         # Create simulator mission and inject events
         sim_res = client.post("/api/missions/simulator")
@@ -60,7 +63,15 @@ def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, m
             },
         )
         assert inj2.status_code == 200
-        assert any(a["rule_id"] == "REPEAT_VEHICLE_REENTRY" for a in inj2.json()["alerts"])
+        assert not inj2.json()["alerts"]  # Moving gate -> garage is one continuous visit.
+        for _ in range(2):
+            assert client.post(f"/api/missions/{sim_id}/inject", json={
+                "frame_description": "Empty perimeter", "clock_time": "12:01", "zone": "main_gate",
+            }).status_code == 200
+        returned = client.post(f"/api/missions/{sim_id}/inject", json={
+            "frame_description": "Blue Ford F150 entering main gate", "clock_time": "12:02", "zone": "main_gate",
+        })
+        assert any(a["rule_id"] == "REPEAT_VEHICLE_REENTRY" for a in returned.json()["alerts"])
 
         inj3 = client.post(
             f"/api/missions/{sim_id}/inject",
@@ -97,9 +108,14 @@ def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, m
                 data={"title": "Test Upload"},
                 files={"video": ("sample.mp4", f, "video/mp4")},
             )
-        assert up_res.status_code == 200
+        assert up_res.status_code == 202
         up_id = up_res.json()["mission"]["id"]
-        assert up_res.json()["mission"]["total_frames"] == 4
+        for _ in range(200):
+            uploaded = client.get(f"/api/missions/{up_id}").json()["mission"]
+            if uploaded["status"] == "ready":
+                break
+            time.sleep(0.05)
+        assert (uploaded["status"], uploaded["total_frames"]) == ("ready", 4)
 
         # Delete mission cleanly
         del_res = client.delete(f"/api/missions/{up_id}")
@@ -108,4 +124,4 @@ def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, m
         # Experiments endpoint
         exp_res = client.get("/api/experiments")
         assert exp_res.status_code == 200
-        assert len(exp_res.json()["sampling_ablation"]) == 3
+        assert len(exp_res.json()["sampling_ablation"]) == 5

@@ -29,3 +29,16 @@ test_videos/
 # OS
 .DS_Store
 Thumbs.db
+
+# Confidential assignment brief: never commit
+docs/FlytBase Agentic AI Assignment*.pdf
+.playwright-mcp/
+
+# Private working notes that describe the brief: keep local
+docs/ASSIGNMENT_REVIEW.md
+docs/FIX_VERIFICATION.md
+docs/IMPLEMENTATION_PLAN.md
+docs/flytbase-implementation-plan.html
+docs/superpowers/
+.superpowers/
+.archify/

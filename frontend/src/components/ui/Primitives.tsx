@@ -69,7 +69,7 @@ export function StatusPill({
 }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-medium tabular-nums ${
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-[12px] font-medium tabular-nums ${
         PILL_TONES[tone] ?? PILL_TONES.slate
       }`}
     >

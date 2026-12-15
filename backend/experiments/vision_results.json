@@ -1,0 +1,2345 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "generated_at": "2026-12-15T05:20:00.635727+00:00",
+ "usd_per_m_input": 0.3,
+ "usd_per_m_output": 2.5,
+ "clips": {
+  "car_park": {
+   "name": "Car park from above",
+   "source": "Intel sample-videos, CC BY 4.0"
+  },
+  "street": {
+   "name": "Busy street CCTV",
+   "source": "First 24 s of OpenCV samples/data/vtest.avi"
+  }
+ },
+ "runs": [
+  {
+   "clip": "car_park",
+   "method": "single",
+   "method_name": "One frame per call",
+   "frames_total": 54,
+   "keyframes": 22,
+   "calls": 22,
+   "median_call_seconds": 2.2,
+   "input_tokens": 32291,
+   "output_tokens": 3237,
+   "usd": 0.01778,
+   "usd_per_keyframe": 0.000808,
+   "keyframes_unavailable": 0,
+   "distinct_vehicles": 4,
+   "vehicle_groups": [
+    "White Car",
+    "White SUV",
+    "White Bicycle",
+    "Blue Car"
+   ],
+   "frames": [
+    {
+     "frame_index": 0,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:00."
+    },
+    {
+     "frame_index": 1,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:01; not re-analyzed."
+    },
+    {
+     "frame_index": 2,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person spotted at car park, 17:40:02."
+    },
+    {
+     "frame_index": 3,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:03; not re-analyzed."
+    },
+    {
+     "frame_index": 4,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in dark shirt spotted at car park, 17:40:04."
+    },
+    {
+     "frame_index": 5,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:05; not re-analyzed."
+    },
+    {
+     "frame_index": 6,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in dark sweater and jeans spotted at car park, 17:40:06."
+    },
+    {
+     "frame_index": 7,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:07; not re-analyzed."
+    },
+    {
+     "frame_index": 8,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:08; not re-analyzed."
+    },
+    {
+     "frame_index": 9,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:09."
+    },
+    {
+     "frame_index": 10,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:10; not re-analyzed."
+    },
+    {
+     "frame_index": 11,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:11."
+    },
+    {
+     "frame_index": 12,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:12; not re-analyzed."
+    },
+    {
+     "frame_index": 13,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:13."
+    },
+    {
+     "frame_index": 14,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:14; not re-analyzed."
+    },
+    {
+     "frame_index": 15,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "White Car spotted at car park, 17:40:15."
+    },
+    {
+     "frame_index": 16,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:16; not re-analyzed."
+    },
+    {
+     "frame_index": 17,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White SUV"
+     ],
+     "hazards": [],
+     "log_line": "White SUV spotted at car park, 17:40:17."
+    },
+    {
+     "frame_index": 18,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White SUV"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:18; not re-analyzed."
+    },
+    {
+     "frame_index": 19,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "White Car spotted at car park, 17:40:19."
+    },
+    {
+     "frame_index": 20,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:20; not re-analyzed."
+    },
+    {
+     "frame_index": 21,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:21."
+    },
+    {
+     "frame_index": 22,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:22; not re-analyzed."
+    },
+    {
+     "frame_index": 23,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:23; not re-analyzed."
+    },
+    {
+     "frame_index": 24,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:24; not re-analyzed."
+    },
+    {
+     "frame_index": 25,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:25; not re-analyzed."
+    },
+    {
+     "frame_index": 26,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "White Bicycle and Person spotted at car park, 17:40:26."
+    },
+    {
+     "frame_index": 27,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:27; not re-analyzed."
+    },
+    {
+     "frame_index": 28,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "White Bicycle and Person in dark jacket spotted at car park, 17:40:28."
+    },
+    {
+     "frame_index": 29,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:29; not re-analyzed."
+    },
+    {
+     "frame_index": 30,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:30."
+    },
+    {
+     "frame_index": 31,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:31; not re-analyzed."
+    },
+    {
+     "frame_index": 32,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:32."
+    },
+    {
+     "frame_index": 33,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:33; not re-analyzed."
+    },
+    {
+     "frame_index": 34,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:34."
+    },
+    {
+     "frame_index": 35,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:35; not re-analyzed."
+    },
+    {
+     "frame_index": 36,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:36; not re-analyzed."
+    },
+    {
+     "frame_index": 37,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:37; not re-analyzed."
+    },
+    {
+     "frame_index": 38,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:38; not re-analyzed."
+    },
+    {
+     "frame_index": 39,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:39; not re-analyzed."
+    },
+    {
+     "frame_index": 40,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:40; not re-analyzed."
+    },
+    {
+     "frame_index": 41,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in grey top spotted at car park, 17:40:41."
+    },
+    {
+     "frame_index": 42,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:42; not re-analyzed."
+    },
+    {
+     "frame_index": 43,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in grey top spotted at car park, 17:40:43."
+    },
+    {
+     "frame_index": 44,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:44; not re-analyzed."
+    },
+    {
+     "frame_index": 45,
+     "mode": "vlm",
+     "people": 2,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Blue Car, White Bicycle and 2 people spotted at car park, 17:40:45."
+    },
+    {
+     "frame_index": 46,
+     "mode": "cached",
+     "people": 2,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:46; not re-analyzed."
+    },
+    {
+     "frame_index": 47,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "Blue Hatchback",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Blue Hatchback, White Bicycle and Person in dark jacket spotted at car park, 17:40:47."
+    },
+    {
+     "frame_index": 48,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "Blue Hatchback",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:48; not re-analyzed."
+    },
+    {
+     "frame_index": 49,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Blue Car, White Bicycle and Person riding bicycle spotted at car park, 17:40:49."
+    },
+    {
+     "frame_index": 50,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:50; not re-analyzed."
+    },
+    {
+     "frame_index": 51,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:51."
+    },
+    {
+     "frame_index": 52,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:52; not re-analyzed."
+    },
+    {
+     "frame_index": 53,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:53; not re-analyzed."
+    }
+   ]
+  },
+  {
+   "clip": "car_park",
+   "method": "burst",
+   "method_name": "6 frames per call",
+   "frames_total": 54,
+   "keyframes": 22,
+   "calls": 4,
+   "median_call_seconds": 4.7,
+   "input_tokens": 26117,
+   "output_tokens": 2798,
+   "usd": 0.01483,
+   "usd_per_keyframe": 0.000674,
+   "keyframes_unavailable": 0,
+   "distinct_vehicles": 3,
+   "vehicle_groups": [
+    "White Car",
+    "White Bicycle",
+    "Blue Car"
+   ],
+   "frames": [
+    {
+     "frame_index": 0,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:00."
+    },
+    {
+     "frame_index": 1,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:01; not re-analyzed."
+    },
+    {
+     "frame_index": 2,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in dark sweater spotted at car park, 17:40:02."
+    },
+    {
+     "frame_index": 3,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:03; not re-analyzed."
+    },
+    {
+     "frame_index": 4,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in dark sweater spotted at car park, 17:40:04."
+    },
+    {
+     "frame_index": 5,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:05; not re-analyzed."
+    },
+    {
+     "frame_index": 6,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in dark sweater spotted at car park, 17:40:06."
+    },
+    {
+     "frame_index": 7,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:07; not re-analyzed."
+    },
+    {
+     "frame_index": 8,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:08; not re-analyzed."
+    },
+    {
+     "frame_index": 9,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:09."
+    },
+    {
+     "frame_index": 10,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:10; not re-analyzed."
+    },
+    {
+     "frame_index": 11,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:11."
+    },
+    {
+     "frame_index": 12,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:12; not re-analyzed."
+    },
+    {
+     "frame_index": 13,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:13."
+    },
+    {
+     "frame_index": 14,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:14; not re-analyzed."
+    },
+    {
+     "frame_index": 15,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "White Car spotted at car park, 17:40:15."
+    },
+    {
+     "frame_index": 16,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:16; not re-analyzed."
+    },
+    {
+     "frame_index": 17,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "White Car spotted at car park, 17:40:17."
+    },
+    {
+     "frame_index": 18,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:18; not re-analyzed."
+    },
+    {
+     "frame_index": 19,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "White Car spotted at car park, 17:40:19."
+    },
+    {
+     "frame_index": 20,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:20; not re-analyzed."
+    },
+    {
+     "frame_index": 21,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:21."
+    },
+    {
+     "frame_index": 22,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:22; not re-analyzed."
+    },
+    {
+     "frame_index": 23,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:23; not re-analyzed."
+    },
+    {
+     "frame_index": 24,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:24; not re-analyzed."
+    },
+    {
+     "frame_index": 25,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:25; not re-analyzed."
+    },
+    {
+     "frame_index": 26,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "White Bicycle and Person spotted at car park, 17:40:26."
+    },
+    {
+     "frame_index": 27,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:27; not re-analyzed."
+    },
+    {
+     "frame_index": 28,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "White Bicycle and Person in black coat spotted at car park, 17:40:28."
+    },
+    {
+     "frame_index": 29,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:29; not re-analyzed."
+    },
+    {
+     "frame_index": 30,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:30."
+    },
+    {
+     "frame_index": 31,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:31; not re-analyzed."
+    },
+    {
+     "frame_index": 32,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:32."
+    },
+    {
+     "frame_index": 33,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:33; not re-analyzed."
+    },
+    {
+     "frame_index": 34,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:34."
+    },
+    {
+     "frame_index": 35,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:35; not re-analyzed."
+    },
+    {
+     "frame_index": 36,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:36; not re-analyzed."
+    },
+    {
+     "frame_index": 37,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:37; not re-analyzed."
+    },
+    {
+     "frame_index": 38,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:38; not re-analyzed."
+    },
+    {
+     "frame_index": 39,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:39; not re-analyzed."
+    },
+    {
+     "frame_index": 40,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:40; not re-analyzed."
+    },
+    {
+     "frame_index": 41,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in grey top spotted at car park, 17:40:41."
+    },
+    {
+     "frame_index": 42,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:42; not re-analyzed."
+    },
+    {
+     "frame_index": 43,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in grey top spotted at car park, 17:40:43."
+    },
+    {
+     "frame_index": 44,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:44; not re-analyzed."
+    },
+    {
+     "frame_index": 45,
+     "mode": "vlm",
+     "people": 2,
+     "vehicles": [
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Blue Car and 2 people spotted at car park, 17:40:45."
+    },
+    {
+     "frame_index": 46,
+     "mode": "cached",
+     "people": 2,
+     "vehicles": [
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:46; not re-analyzed."
+    },
+    {
+     "frame_index": 47,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Blue Car and Person with white bicycle spotted at car park, 17:40:47."
+    },
+    {
+     "frame_index": 48,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:48; not re-analyzed."
+    },
+    {
+     "frame_index": 49,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Blue Car and Person with white bicycle spotted at car park, 17:40:49."
+    },
+    {
+     "frame_index": 50,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:50; not re-analyzed."
+    },
+    {
+     "frame_index": 51,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:51."
+    },
+    {
+     "frame_index": 52,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:52; not re-analyzed."
+    },
+    {
+     "frame_index": 53,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:53; not re-analyzed."
+    }
+   ]
+  },
+  {
+   "clip": "car_park",
+   "method": "burst_memory",
+   "method_name": "6 frames per call + object memory",
+   "frames_total": 54,
+   "keyframes": 22,
+   "calls": 4,
+   "median_call_seconds": 8.9,
+   "input_tokens": 26347,
+   "output_tokens": 2981,
+   "usd": 0.01536,
+   "usd_per_keyframe": 0.000698,
+   "keyframes_unavailable": 0,
+   "distinct_vehicles": 3,
+   "vehicle_groups": [
+    "White Car",
+    "White Bicycle",
+    "Blue Car"
+   ],
+   "frames": [
+    {
+     "frame_index": 0,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:00."
+    },
+    {
+     "frame_index": 1,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:01; not re-analyzed."
+    },
+    {
+     "frame_index": 2,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in dark top spotted at car park, 17:40:02."
+    },
+    {
+     "frame_index": 3,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:03; not re-analyzed."
+    },
+    {
+     "frame_index": 4,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in dark top spotted at car park, 17:40:04."
+    },
+    {
+     "frame_index": 5,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:05; not re-analyzed."
+    },
+    {
+     "frame_index": 6,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person in dark top spotted at car park, 17:40:06."
+    },
+    {
+     "frame_index": 7,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:07; not re-analyzed."
+    },
+    {
+     "frame_index": 8,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:08; not re-analyzed."
+    },
+    {
+     "frame_index": 9,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:09."
+    },
+    {
+     "frame_index": 10,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:10; not re-analyzed."
+    },
+    {
+     "frame_index": 11,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:11."
+    },
+    {
+     "frame_index": 12,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:12; not re-analyzed."
+    },
+    {
+     "frame_index": 13,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:13."
+    },
+    {
+     "frame_index": 14,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:14; not re-analyzed."
+    },
+    {
+     "frame_index": 15,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "White Car spotted at car park, 17:40:15."
+    },
+    {
+     "frame_index": 16,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:16; not re-analyzed."
+    },
+    {
+     "frame_index": 17,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "White Car spotted at car park, 17:40:17."
+    },
+    {
+     "frame_index": 18,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:18; not re-analyzed."
+    },
+    {
+     "frame_index": 19,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "White Car spotted at car park, 17:40:19."
+    },
+    {
+     "frame_index": 20,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [
+      "White Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:20; not re-analyzed."
+    },
+    {
+     "frame_index": 21,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:21."
+    },
+    {
+     "frame_index": 22,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:22; not re-analyzed."
+    },
+    {
+     "frame_index": 23,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:23; not re-analyzed."
+    },
+    {
+     "frame_index": 24,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:24; not re-analyzed."
+    },
+    {
+     "frame_index": 25,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:25; not re-analyzed."
+    },
+    {
+     "frame_index": 26,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "White Bicycle and Person spotted at car park, 17:40:26."
+    },
+    {
+     "frame_index": 27,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:27; not re-analyzed."
+    },
+    {
+     "frame_index": 28,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "White Bicycle and Person spotted at car park, 17:40:28."
+    },
+    {
+     "frame_index": 29,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:29; not re-analyzed."
+    },
+    {
+     "frame_index": 30,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:30."
+    },
+    {
+     "frame_index": 31,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:31; not re-analyzed."
+    },
+    {
+     "frame_index": 32,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:32."
+    },
+    {
+     "frame_index": 33,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:33; not re-analyzed."
+    },
+    {
+     "frame_index": 34,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:34."
+    },
+    {
+     "frame_index": 35,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:35; not re-analyzed."
+    },
+    {
+     "frame_index": 36,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:36; not re-analyzed."
+    },
+    {
+     "frame_index": 37,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:37; not re-analyzed."
+    },
+    {
+     "frame_index": 38,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:38; not re-analyzed."
+    },
+    {
+     "frame_index": 39,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:39; not re-analyzed."
+    },
+    {
+     "frame_index": 40,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:40; not re-analyzed."
+    },
+    {
+     "frame_index": 41,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person spotted at car park, 17:40:41."
+    },
+    {
+     "frame_index": 42,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:42; not re-analyzed."
+    },
+    {
+     "frame_index": 43,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Person spotted at car park, 17:40:43."
+    },
+    {
+     "frame_index": 44,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:44; not re-analyzed."
+    },
+    {
+     "frame_index": 45,
+     "mode": "vlm",
+     "people": 2,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Blue Car, White Bicycle and 2 people spotted at car park, 17:40:45."
+    },
+    {
+     "frame_index": 46,
+     "mode": "cached",
+     "people": 2,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:46; not re-analyzed."
+    },
+    {
+     "frame_index": 47,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Blue Car, White Bicycle and Cyclist spotted at car park, 17:40:47."
+    },
+    {
+     "frame_index": 48,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:48; not re-analyzed."
+    },
+    {
+     "frame_index": 49,
+     "mode": "vlm",
+     "people": 1,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Blue Car, White Bicycle and Cyclist spotted at car park, 17:40:49."
+    },
+    {
+     "frame_index": 50,
+     "mode": "cached",
+     "people": 1,
+     "vehicles": [
+      "Blue Car",
+      "White Bicycle"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:50; not re-analyzed."
+    },
+    {
+     "frame_index": 51,
+     "mode": "vlm",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Perimeter clear at car park, 17:40:51."
+    },
+    {
+     "frame_index": 52,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:52; not re-analyzed."
+    },
+    {
+     "frame_index": 53,
+     "mode": "cached",
+     "people": 0,
+     "vehicles": [],
+     "hazards": [],
+     "log_line": "Last observed scene reused at car park, 17:40:53; not re-analyzed."
+    }
+   ]
+  },
+  {
+   "clip": "street",
+   "method": "single",
+   "method_name": "One frame per call",
+   "frames_total": 24,
+   "keyframes": 12,
+   "calls": 12,
+   "median_call_seconds": 2.9,
+   "input_tokens": 17179,
+   "output_tokens": 5683,
+   "usd": 0.01936,
+   "usd_per_keyframe": 0.001613,
+   "keyframes_unavailable": 0,
+   "distinct_vehicles": 3,
+   "vehicle_groups": [
+    "White Van",
+    "Blue Car",
+    "Blue Van"
+   ],
+   "frames": [
+    {
+     "frame_index": 0,
+     "mode": "vlm",
+     "people": 3,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 3 people spotted at unassigned, 12:00:00."
+    },
+    {
+     "frame_index": 1,
+     "mode": "cached",
+     "people": 3,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:01; not re-analyzed."
+    },
+    {
+     "frame_index": 2,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 5 people spotted at unassigned, 12:00:02."
+    },
+    {
+     "frame_index": 3,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:03; not re-analyzed."
+    },
+    {
+     "frame_index": 4,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 6 people spotted at unassigned, 12:00:04."
+    },
+    {
+     "frame_index": 5,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:05; not re-analyzed."
+    },
+    {
+     "frame_index": 6,
+     "mode": "vlm",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 7 people spotted at unassigned, 12:00:06."
+    },
+    {
+     "frame_index": 7,
+     "mode": "cached",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:07; not re-analyzed."
+    },
+    {
+     "frame_index": 8,
+     "mode": "vlm",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 7 people spotted at unassigned, 12:00:08."
+    },
+    {
+     "frame_index": 9,
+     "mode": "cached",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:09; not re-analyzed."
+    },
+    {
+     "frame_index": 10,
+     "mode": "vlm",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 7 people spotted at unassigned, 12:00:10."
+    },
+    {
+     "frame_index": 11,
+     "mode": "cached",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:11; not re-analyzed."
+    },
+    {
+     "frame_index": 12,
+     "mode": "vlm",
+     "people": 9,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 9 people spotted at unassigned, 12:00:12."
+    },
+    {
+     "frame_index": 13,
+     "mode": "cached",
+     "people": 9,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:13; not re-analyzed."
+    },
+    {
+     "frame_index": 14,
+     "mode": "vlm",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Van"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Van and 8 people spotted at unassigned, 12:00:14."
+    },
+    {
+     "frame_index": 15,
+     "mode": "cached",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Van"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:15; not re-analyzed."
+    },
+    {
+     "frame_index": 16,
+     "mode": "vlm",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 8 people spotted at unassigned, 12:00:16."
+    },
+    {
+     "frame_index": 17,
+     "mode": "cached",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:17; not re-analyzed."
+    },
+    {
+     "frame_index": 18,
+     "mode": "vlm",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 7 people spotted at unassigned, 12:00:18."
+    },
+    {
+     "frame_index": 19,
+     "mode": "cached",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:19; not re-analyzed."
+    },
+    {
+     "frame_index": 20,
+     "mode": "vlm",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 7 people spotted at unassigned, 12:00:20."
+    },
+    {
+     "frame_index": 21,
+     "mode": "cached",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:21; not re-analyzed."
+    },
+    {
+     "frame_index": 22,
+     "mode": "vlm",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 7 people spotted at unassigned, 12:00:22."
+    },
+    {
+     "frame_index": 23,
+     "mode": "cached",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:23; not re-analyzed."
+    }
+   ]
+  },
+  {
+   "clip": "street",
+   "method": "burst",
+   "method_name": "6 frames per call",
+   "frames_total": 24,
+   "keyframes": 12,
+   "calls": 2,
+   "median_call_seconds": 9.7,
+   "input_tokens": 13749,
+   "output_tokens": 3045,
+   "usd": 0.01174,
+   "usd_per_keyframe": 0.000978,
+   "keyframes_unavailable": 0,
+   "distinct_vehicles": 2,
+   "vehicle_groups": [
+    "White Van",
+    "Blue Car"
+   ],
+   "frames": [
+    {
+     "frame_index": 0,
+     "mode": "vlm",
+     "people": 4,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 4 people spotted at unassigned, 12:00:00."
+    },
+    {
+     "frame_index": 1,
+     "mode": "cached",
+     "people": 4,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:01; not re-analyzed."
+    },
+    {
+     "frame_index": 2,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 5 people spotted at unassigned, 12:00:02."
+    },
+    {
+     "frame_index": 3,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:03; not re-analyzed."
+    },
+    {
+     "frame_index": 4,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 5 people spotted at unassigned, 12:00:04."
+    },
+    {
+     "frame_index": 5,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:05; not re-analyzed."
+    },
+    {
+     "frame_index": 6,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 6 people spotted at unassigned, 12:00:06."
+    },
+    {
+     "frame_index": 7,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:07; not re-analyzed."
+    },
+    {
+     "frame_index": 8,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 6 people spotted at unassigned, 12:00:08."
+    },
+    {
+     "frame_index": 9,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:09; not re-analyzed."
+    },
+    {
+     "frame_index": 10,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 6 people spotted at unassigned, 12:00:10."
+    },
+    {
+     "frame_index": 11,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:11; not re-analyzed."
+    },
+    {
+     "frame_index": 12,
+     "mode": "vlm",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Hatchback and 8 people spotted at unassigned, 12:00:12."
+    },
+    {
+     "frame_index": 13,
+     "mode": "cached",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:13; not re-analyzed."
+    },
+    {
+     "frame_index": 14,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Hatchback and 6 people spotted at unassigned, 12:00:14."
+    },
+    {
+     "frame_index": 15,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:15; not re-analyzed."
+    },
+    {
+     "frame_index": 16,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Hatchback and 6 people spotted at unassigned, 12:00:16."
+    },
+    {
+     "frame_index": 17,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:17; not re-analyzed."
+    },
+    {
+     "frame_index": 18,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Hatchback and 6 people spotted at unassigned, 12:00:18."
+    },
+    {
+     "frame_index": 19,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:19; not re-analyzed."
+    },
+    {
+     "frame_index": 20,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Hatchback and 6 people spotted at unassigned, 12:00:20."
+    },
+    {
+     "frame_index": 21,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:21; not re-analyzed."
+    },
+    {
+     "frame_index": 22,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Hatchback and 5 people spotted at unassigned, 12:00:22."
+    },
+    {
+     "frame_index": 23,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Hatchback"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:23; not re-analyzed."
+    }
+   ]
+  },
+  {
+   "clip": "street",
+   "method": "burst_memory",
+   "method_name": "6 frames per call + object memory",
+   "frames_total": 24,
+   "keyframes": 12,
+   "calls": 2,
+   "median_call_seconds": 5.4,
+   "input_tokens": 13846,
+   "output_tokens": 3091,
+   "usd": 0.01188,
+   "usd_per_keyframe": 0.00099,
+   "keyframes_unavailable": 0,
+   "distinct_vehicles": 2,
+   "vehicle_groups": [
+    "White Van",
+    "Blue Car"
+   ],
+   "frames": [
+    {
+     "frame_index": 0,
+     "mode": "vlm",
+     "people": 4,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 4 people spotted at unassigned, 12:00:00."
+    },
+    {
+     "frame_index": 1,
+     "mode": "cached",
+     "people": 4,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:01; not re-analyzed."
+    },
+    {
+     "frame_index": 2,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 5 people spotted at unassigned, 12:00:02."
+    },
+    {
+     "frame_index": 3,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:03; not re-analyzed."
+    },
+    {
+     "frame_index": 4,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 5 people spotted at unassigned, 12:00:04."
+    },
+    {
+     "frame_index": 5,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:05; not re-analyzed."
+    },
+    {
+     "frame_index": 6,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 5 people spotted at unassigned, 12:00:06."
+    },
+    {
+     "frame_index": 7,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:07; not re-analyzed."
+    },
+    {
+     "frame_index": 8,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 5 people spotted at unassigned, 12:00:08."
+    },
+    {
+     "frame_index": 9,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:09; not re-analyzed."
+    },
+    {
+     "frame_index": 10,
+     "mode": "vlm",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 5 people spotted at unassigned, 12:00:10."
+    },
+    {
+     "frame_index": 11,
+     "mode": "cached",
+     "people": 5,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:11; not re-analyzed."
+    },
+    {
+     "frame_index": 12,
+     "mode": "vlm",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 8 people spotted at unassigned, 12:00:12."
+    },
+    {
+     "frame_index": 13,
+     "mode": "cached",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:13; not re-analyzed."
+    },
+    {
+     "frame_index": 14,
+     "mode": "vlm",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 8 people spotted at unassigned, 12:00:14."
+    },
+    {
+     "frame_index": 15,
+     "mode": "cached",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:15; not re-analyzed."
+    },
+    {
+     "frame_index": 16,
+     "mode": "vlm",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 8 people spotted at unassigned, 12:00:16."
+    },
+    {
+     "frame_index": 17,
+     "mode": "cached",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:17; not re-analyzed."
+    },
+    {
+     "frame_index": 18,
+     "mode": "vlm",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 8 people spotted at unassigned, 12:00:18."
+    },
+    {
+     "frame_index": 19,
+     "mode": "cached",
+     "people": 8,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:19; not re-analyzed."
+    },
+    {
+     "frame_index": 20,
+     "mode": "vlm",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 7 people spotted at unassigned, 12:00:20."
+    },
+    {
+     "frame_index": 21,
+     "mode": "cached",
+     "people": 7,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:21; not re-analyzed."
+    },
+    {
+     "frame_index": 22,
+     "mode": "vlm",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "White Van, Blue Car and 6 people spotted at unassigned, 12:00:22."
+    },
+    {
+     "frame_index": 23,
+     "mode": "cached",
+     "people": 6,
+     "vehicles": [
+      "White Van",
+      "Blue Car"
+     ],
+     "hazards": [],
+     "log_line": "Last observed scene reused at unassigned, 12:00:23; not re-analyzed."
+    }
+   ]
+  }
+ ]
+}

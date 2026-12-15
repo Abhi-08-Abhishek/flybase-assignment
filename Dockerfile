@@ -18,6 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY backend/pyproject.toml ./
 COPY backend/app ./app
 COPY backend/experiments ./experiments
+COPY backend/tests ./tests
+COPY backend/seed ./seed
 RUN pip install --no-cache-dir .
 
 # Copy built Next.js static export where settings.resolved_frontend_dir expects it

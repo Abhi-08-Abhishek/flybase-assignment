@@ -1,66 +1,66 @@
-# FlytBase Drone Security Analyst Agent
+# Drone Security Analyst
 
-Autonomous **Drone Security Analyst** workbench built with **Python (FastAPI + OpenCV + SQLite FTS5 + `google-genai`)** and **Next.js (App Router + TypeScript + Tailwind CSS)**.
+An agent that watches patrol video, logs what it sees, raises alerts and answers questions with links to the evidence.
 
----
+![Architecture](docs/diagrams/architecture.svg)
 
-## Key Capabilities
+- **Burst analysis:** Gemini sees 6 frames in one call, with a list of objects already seen.
+- **Object memory:** one van stays one van. Code checks the AI's matches.
+- **Fixed alert rules:** fire, explosion, gas leak, weapon, break-in, person down, loitering, night intruder, returning vehicle, low battery, unsafe altitude.
+- **Live results:** videos are processed in the background. Logs and alerts appear as they are found.
+- **Questions:** answers come from read-only lookups and link to frames.
+- **Works without an AI key:** samples, typed events, search and basic questions. Only new video analysis needs a key.
 
-1. **Dual-Mode Ingestion (MP4 Video + Telemetry Simulator):**
-   - Decodes drone patrol MP4 clips at 1 FPS, computes OpenCV motion/delta scores via a **Keyframe Gatekeeper** (cutting redundant VLM calls), and fuses synchronized telemetry (`timestamp`, `zone`, `lat/lon`, `altitude_m`, `battery_pct`).
-   - Supports live **Inject Event** simulation and custom **MP4 Upload** directly from the UI.
-2. **Whole-Video Cross-Frame Context & Hybrid Alerting:**
-   - Tracks recurring entities across non-adjacent frames (e.g., *"Blue Ford F150 entered twice today: 08:14 at main_gate, 12:00 at garage"*).
-   - Combines deterministic security rules (`ZONE_LOITERING`, `NIGHT_PERIMETER_PERSON`, `REPEAT_VEHICLE_REENTRY`, `ALTITUDE_ANOMALY`, `LOW_BATTERY_RTH`) with actionable drone SOP recommendations.
-3. **Frame-by-Frame Hybrid Index (SQLite FTS5 + Vector RRF):**
-   - Queries indexed frames by time range, object tag, property zone, FTS5 keyword BM25, semantic embeddings, or Reciprocal Rank Fusion (RRF).
-4. **One-Sentence AI Summary & Tool-Calling Grounded Q&A:**
-   - Exposes 4 read-only tools (`query_frames_by_object`, `query_frames_by_time`, `get_mission_alerts`, `get_entity_summary`) with clickable `[Frame #id]` citations and an expandable tool-call trace.
-5. **Reproducible Experiments & Fleet Scalability Estimator (`/experiments`):**
-   - Runs 3 measured ablations (Keyframe sampling, Vision pipeline comparison, Alerting policy evaluation) and models 1–200 drone fleet economics.
+Read the [feature spec](docs/FEATURE_SPEC.md) and the [report](docs/SUBMISSION_REPORT.md), which has the measurements and limits.
 
----
+## Run it
 
-## Local Development
+Needs Python 3.11+ and Node.js 22+. In PowerShell, from the project folder:
 
-### 1. Backend (Python FastAPI)
-```powershell
-cd backend
-.\.venv\Scripts\Activate.ps1
-Copy-Item .env.example .env   # Optional: add GEMINI_API_KEY for live VLM inference
-uvicorn app.main:app --reload --port 9005
-```
-
-Run backend tests:
-```powershell
-cd backend
-.\.venv\Scripts\pytest.exe -v
-```
-
-### 2. Frontend (Next.js TypeScript)
 ```powershell
 cd frontend
-npm run dev
-```
-Open `http://localhost:3005`.
-
----
-
-## Single-Container Production Deploy (Render / Railway / HF Spaces)
-
-The root [Dockerfile](Dockerfile) builds the Next.js TypeScript app (`output: 'export'`) and mounts it inside FastAPI on one port (`9005` or `$PORT`), pre-seeding the sample missions and benchmarks at build time:
-
-```bash
-docker build -t flytbase-security-analyst .
-docker run -p 9005:9005 -e GEMINI_API_KEY=your_key flytbase-security-analyst
+npm ci
+$env:NEXT_OUTPUT_EXPORT='1'
+npm run build
+cd ../backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
+Copy-Item .env.example .env   # then add GEMINI_API_KEY (optional)
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 9005
 ```
 
----
+Open http://localhost:9005. To work on the interface, run `npm run dev` in `frontend` and open http://localhost:3005.
 
-## Architecture & Planning Docs (Archify)
+With Docker: create `backend/.env` first, then run `docker compose up --build`.
 
-- **Interactive Plan Explainer:** [`docs/flytbase-implementation-plan.html`](docs/flytbase-implementation-plan.html)
-- **Full Technical Plan:** [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md)
-- **C4 Level 1 — System Context:** [`docs/diagrams/c4-context.html`](docs/diagrams/c4-context.html) · ![C4 Context](docs/diagrams/c4-context.svg)
-- **C4 Level 2 — Containers:** [`docs/diagrams/c4-containers.html`](docs/diagrams/c4-containers.html) · ![C4 Containers](docs/diagrams/c4-containers.svg)
-- **C4 Level 3 — Components:** [`docs/diagrams/c4-components.html`](docs/diagrams/c4-components.html) · ![C4 Components](docs/diagrams/c4-components.svg)
+## Telemetry
+
+Paste this with a video upload to set the zone and time through the flight. `altitude_m`, `battery_pct` and GPS are optional.
+
+```json
+[
+  {"timestamp_sec": 0, "clock_time": "23:40:00", "zone": "main_gate", "altitude_m": 18, "battery_pct": 88},
+  {"timestamp_sec": 15, "clock_time": "23:40:15", "zone": "garage", "altitude_m": 18, "battery_pct": 86}
+]
+```
+
+## Test and measure
+
+From `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe -m experiments.verify           # all tests; saves the result shown on the Experiments page
+.\.venv\Scripts\python.exe -m experiments.evaluate_vision  # compares three AI methods; needs a key and costs a few cents
+```
+
+Tests never call the AI. Run `experiments.verify` after every backend change, because the page hides results from older code.
+
+## Deploy
+
+`render.yaml` describes one Render web service with a disk. Any host that runs one container with a disk at `/app/backend/data` also works. Set `GEMINI_API_KEY` as a secret, and `GEMINI_RPM` to your plan's calls per minute. `GEMINI_DAILY_CALLS` and `MAX_STORED_UPLOADS` limit cost and disk use.
+
+Run **one** instance: missions live in SQLite and local files. The demo has no login, so every visitor can see uploaded videos. Do not upload private footage.
+
+## Credits
+
+Sample video: [Intel sample-videos](https://github.com/intel-iot-devkit/sample-videos), CC BY 4.0. Details are in [CREDITS.md](backend/seed/car_park/CREDITS.md).

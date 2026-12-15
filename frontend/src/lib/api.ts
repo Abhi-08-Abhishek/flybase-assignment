@@ -7,6 +7,7 @@ import type {
   QAResponse,
   SearchMode,
   SearchResponse,
+  SiteZone,
 } from "@/types/mission";
 
 export const API_BASE =
@@ -30,7 +31,9 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     let detail = `Request failed (${res.status})`;
     try {
       const body = await res.json();
-      if (body?.detail) detail = String(body.detail);
+      if (body?.detail) detail = Array.isArray(body.detail)
+        ? body.detail.map((item: {msg?: string}) => item.msg ?? "Invalid input").join("; ")
+        : String(body.detail);
     } catch {
       // ignore non-json error body
     }
@@ -41,9 +44,10 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () =>
-    apiFetch<{ status: string; vlm_configured: boolean; vlm_model: string; missions_count: number }>(
+    apiFetch<{ status: string; vlm_configured: boolean; vlm_model: string; missions_count: number; storage_mode: string; max_upload_mb: number; max_video_seconds: number }>(
       "/api/health"
     ),
+  site: () => apiFetch<SiteZone[]>("/api/site"),
   listMissions: () => apiFetch<MissionInfo[]>("/api/missions"),
   getMission: (id: string) => apiFetch<MissionDetail>(`/api/missions/${encodeURIComponent(id)}`),
   createSimulator: (title?: string) =>
@@ -72,8 +76,8 @@ export const api = {
       q?: string;
       object_tag?: string;
       zone?: string;
-      start_sec?: number;
-      end_sec?: number;
+      from_clock?: string;
+      to_clock?: string;
       mode?: SearchMode;
     }
   ) => {
@@ -81,18 +85,18 @@ export const api = {
     if (params.q) qs.set("q", params.q);
     if (params.object_tag) qs.set("object_tag", params.object_tag);
     if (params.zone) qs.set("zone", params.zone);
-    if (params.start_sec !== undefined) qs.set("start_sec", String(params.start_sec));
-    if (params.end_sec !== undefined) qs.set("end_sec", String(params.end_sec));
+    if (params.from_clock) qs.set("from_clock", params.from_clock);
+    if (params.to_clock) qs.set("to_clock", params.to_clock);
     if (params.mode) qs.set("mode", params.mode);
     return apiFetch<SearchResponse>(
       `/api/missions/${encodeURIComponent(missionId)}/search?${qs.toString()}`
     );
   },
-  askQuestion: (missionId: string, question: string) =>
+  askQuestion: (missionId: string, question: string, history: { question: string; answer: string }[]) =>
     apiFetch<QAResponse>(`/api/missions/${encodeURIComponent(missionId)}/qa`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, history }),
     }),
   getExperiments: () => apiFetch<ExperimentsPayload>("/api/experiments"),
   streamUrl: (missionId: string, delayMs = 200) =>

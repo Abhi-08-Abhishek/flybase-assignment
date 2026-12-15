@@ -15,14 +15,25 @@ interface EventInjectorModalProps {
   onClose: () => void;
   onInjected: (res: InjectEventResponse, createdMission?: MissionDetail) => void;
   onUploaded: (mission: MissionDetail) => void;
+  limits: { max_upload_mb: number; max_video_seconds: number };
 }
 
 const ZONE_OPTIONS = [
-  { value: "main_gate", label: "main_gate" },
-  { value: "garage", label: "garage" },
-  { value: "perimeter_north", label: "perimeter_north" },
-  { value: "loading_bay", label: "loading_bay" },
-  { value: "east_fence", label: "east_fence" },
+  { value: "main_gate", label: "Main gate" },
+  { value: "garage", label: "Garage" },
+  { value: "car_park", label: "Car park" },
+  { value: "loading_bay", label: "Loading bay" },
+  { value: "east_fence", label: "East fence" },
+  { value: "perimeter_north", label: "North perimeter" },
+];
+
+const PRESETS = [
+  { name: "Truck at garage, 12:00", desc: "Blue Ford F150 spotted at garage", clock: "12:00", zone: "garage", battery: "80" },
+  { name: "Normal delivery, 14:00", desc: "White van entering the gate", clock: "14:00", zone: "main_gate", battery: "76" },
+  { name: "Fire at garage, 15:10", desc: "Smoke and fire at garage", clock: "15:10", zone: "garage", battery: "70" },
+  { name: "Fence climbing, 23:30", desc: "Three people climbing the fence", clock: "23:30", zone: "east_fence", battery: "64" },
+  { name: "Loitering, 00:01", desc: "Person loitering near main gate", clock: "00:01", zone: "main_gate", battery: "58" },
+  { name: "Low battery, 00:10", desc: "Empty perimeter", clock: "00:10", zone: "loading_bay", battery: "12" },
 ];
 
 export function EventInjectorModal({
@@ -32,6 +43,7 @@ export function EventInjectorModal({
   onClose,
   onInjected,
   onUploaded,
+  limits,
 }: EventInjectorModalProps) {
   const { alert } = useFeedback();
   const [tab, setTab] = useState<"inject" | "upload">(mode);
@@ -40,8 +52,11 @@ export function EventInjectorModal({
   const [zone, setZone] = useState("main_gate");
   const [altitude, setAltitude] = useState("15");
   const [battery, setBattery] = useState("72");
-  const [uploadTitle, setUploadTitle] = useState("Custom Drone Patrol MP4");
+  const [uploadTitle, setUploadTitle] = useState("My patrol video");
   const [file, setFile] = useState<File | null>(null);
+  const [startClock, setStartClock] = useState("12:00");
+  const [videoZone, setVideoZone] = useState("main_gate");
+  const [telemetryJson, setTelemetryJson] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   React.useEffect(() => {
@@ -64,8 +79,8 @@ export function EventInjectorModal({
         frame_description: desc,
         clock_time: clock,
         zone,
-        altitude_m: Number(altitude) || 16,
-        battery_pct: Number(battery) || 85,
+        altitude_m: altitude.trim() ? Number(altitude) : 16,
+        battery_pct: battery.trim() ? Number(battery) : 85,
         drone_mode: "SIMULATOR",
       });
       onInjected(res, createdMission);
@@ -89,16 +104,23 @@ export function EventInjectorModal({
       alert.warning("Please select an MP4 video file first.");
       return;
     }
+    if (file.size > limits.max_upload_mb * 1024 * 1024) {
+      alert.warning(`Choose a file up to ${limits.max_upload_mb} MB.`);
+      return;
+    }
     setSubmitting(true);
     try {
       const fd = new FormData();
       fd.append("video", file);
       fd.append("title", uploadTitle);
+      fd.append("telemetry_json", telemetryJson.trim() || JSON.stringify([
+        { timestamp_sec: 0, clock_time: startClock, zone: videoZone, drone_mode: "SIMULATED" },
+      ]));
       const detail = await api.uploadMission(fd);
       onUploaded(detail);
       alert.success(
-        `Processed ${detail.mission.total_frames} frames (${detail.mission.vlm_savings_pct}% VLM calls saved).`,
-        "Video Indexed"
+        `${detail.mission.expected_frames} frames will be analysed. Results appear as they are ready.`,
+        "Analysis started"
       );
       onClose();
     } catch (err) {
@@ -121,7 +143,7 @@ export function EventInjectorModal({
               }`}
             >
               <Zap className="h-3.5 w-3.5" />
-              Inject Telemetry + Frame
+              Simulate event
             </button>
             <button
               type="button"
@@ -131,7 +153,7 @@ export function EventInjectorModal({
               }`}
             >
               <Upload className="h-3.5 w-3.5" />
-              Upload Patrol MP4
+              Upload video
             </button>
           </div>
           <button
@@ -147,52 +169,43 @@ export function EventInjectorModal({
         {tab === "inject" ? (
           <form onSubmit={submitInject} className="space-y-3 p-4">
             <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setDesc("Blue Ford F150 spotted at garage");
-                  setClock("12:00");
-                  setZone("garage");
-                  setAltitude("18");
-                }}
-                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                Preset: Blue Ford F150 @ 12:00
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDesc("Person loitering near main gate");
-                  setClock("00:01");
-                  setZone("main_gate");
-                  setAltitude("15");
-                }}
-                className="rounded-md border border-rose-200 bg-rose-50/70 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
-              >
-                Preset: Midnight Loiter @ 00:01
-              </button>
+              {PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() => {
+                    setDesc(preset.desc);
+                    setClock(preset.clock);
+                    setZone(preset.zone);
+                    setBattery(preset.battery);
+                  }}
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  {preset.name}
+                </button>
+              ))}
             </div>
 
             <div>
-              <label className="mb-1 block text-[11.5px] font-medium text-slate-700">
-                Simulated Frame Description
+              <label className="mb-1 block text-[12px] font-medium text-slate-700">
+                What the camera sees
               </label>
               <input
                 type="text"
                 required
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
-                className={`${INPUT_CLS} h-9 px-3 text-[12.5px]`}
+                className={`${INPUT_CLS} h-9 px-3 text-[13px]`}
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-slate-700">
-                  Clock Time (HH:MM)
+                <label className="mb-1 block text-[12px] font-medium text-slate-700">
+                  Clock time
                 </label>
                 <input
-                  type="text"
+                  type="time"
                   required
                   value={clock}
                   onChange={(e) => setClock(e.target.value)}
@@ -200,8 +213,8 @@ export function EventInjectorModal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-slate-700">
-                  Property Zone
+                <label className="mb-1 block text-[12px] font-medium text-slate-700">
+                  Zone
                 </label>
                 <Select
                   value={zone}
@@ -215,7 +228,7 @@ export function EventInjectorModal({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-slate-700">
+                <label className="mb-1 block text-[12px] font-medium text-slate-700">
                   Altitude (m)
                 </label>
                 <input
@@ -226,12 +239,12 @@ export function EventInjectorModal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-slate-700">
+                <label className="mb-1 block text-[12px] font-medium text-slate-700">
                   Battery (%)
                 </label>
                 <input
                   type="number"
-                  min={1}
+                  min={0}
                   max={100}
                   value={battery}
                   onChange={(e) => setBattery(e.target.value)}
@@ -253,27 +266,27 @@ export function EventInjectorModal({
                 disabled={submitting}
                 className="bg-primary-btn rounded-md border px-3.5 py-1.5 text-[12px] font-medium disabled:opacity-50 cursor-pointer"
               >
-                {submitting ? "Processing..." : "Run Agent on Frame"}
+                {submitting ? "Processing..." : "Analyse frame"}
               </button>
             </div>
           </form>
         ) : (
           <form onSubmit={submitUpload} className="space-y-3 p-4">
             <div>
-              <label className="mb-1 block text-[11.5px] font-medium text-slate-700">
-                Mission Title
+              <label className="mb-1 block text-[12px] font-medium text-slate-700">
+                Title
               </label>
               <input
                 type="text"
                 required
                 value={uploadTitle}
                 onChange={(e) => setUploadTitle(e.target.value)}
-                className={`${INPUT_CLS} h-9 px-3 text-[12.5px]`}
+                className={`${INPUT_CLS} h-9 px-3 text-[13px]`}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11.5px] font-medium text-slate-700">
-                MP4 Patrol Video
+              <label className="mb-1 block text-[12px] font-medium text-slate-700">
+                Video file
               </label>
               <input
                 type="file"
@@ -282,6 +295,25 @@ export function EventInjectorModal({
                 className="w-full rounded-md border border-slate-200 p-2 text-[12px] text-slate-700"
               />
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className="mb-1 block text-[12px] font-medium text-slate-700">Zone</span>
+                <Select ariaLabel="Zone of the video" value={videoZone} onValueChange={setVideoZone} options={ZONE_OPTIONS} size="md" className="w-full" />
+              </div>
+              <label className="block text-[12px] font-medium text-slate-700">
+                Start time
+                <input type="time" required value={startClock} onChange={(e) => setStartClock(e.target.value)} className={`${INPUT_CLS} mt-1 h-9 px-3 text-[14px]`} />
+              </label>
+            </div>
+            <p className="text-[12px] text-slate-600">Up to {limits.max_upload_mb} MB and {Math.round(limits.max_video_seconds / 60)} minutes. One frame per second is checked. If the AI cannot analyse a frame, it is shown as unavailable.</p>
+            <p className="text-[12px] font-medium text-amber-800">Everyone who uses this demo can watch or delete your video. Do not upload private footage.</p>
+            <label className="block text-[12px] font-medium text-slate-700">
+              Drone telemetry (optional JSON, replaces the zone and time above)
+              <textarea value={telemetryJson} onChange={(e) => setTelemetryJson(e.target.value)} rows={3}
+                placeholder={'[{"timestamp_sec":0,"clock_time":"12:00:00","zone":"garage"}]'}
+                className={`${INPUT_CLS} mt-1 w-full p-2 font-mono text-[12px]`} />
+            </label>
+            
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -295,7 +327,7 @@ export function EventInjectorModal({
                 disabled={submitting}
                 className="bg-primary-btn rounded-md border px-3.5 py-1.5 text-[12px] font-medium disabled:opacity-50 cursor-pointer"
               >
-                {submitting ? "Analyzing Video..." : "Sample & Index Video"}
+                {submitting ? "Uploading..." : "Analyse video"}
               </button>
             </div>
           </form>

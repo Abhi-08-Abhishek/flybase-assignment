@@ -1,23 +1,36 @@
 from __future__ import annotations
 
-from typing import Any, Literal
-from pydantic import BaseModel, Field
+from typing import Annotated, Any, Literal
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+from .site import ZONES
 
 
 Severity = Literal["INFO", "WARN", "CRITICAL"]
-AnalyzerMode = Literal["vlm", "simulator", "cached", "heuristic"]
+AnalyzerMode = Literal["vlm", "simulator", "cached", "heuristic", "unavailable"]
+Hazard = Literal["fire", "smoke", "weapon", "intrusion", "person_down", "explosion", "gas_leak"]
+PersonBehavior = Literal["none", "moving", "stationary", "loitering"]
 SearchMode = Literal["hybrid", "fts", "semantic"]
+ClockTime = Annotated[str, StringConstraints(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$")]
+ZoneName = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, min_length=1, max_length=80)]
 
 
 class TelemetryPacket(BaseModel):
     timestamp_sec: int = Field(..., ge=0)
-    clock_time: str = Field(..., description="Property wall-clock HH:MM or HH:MM:SS")
-    zone: str = Field(..., description="Property geofence zone id, e.g. main_gate, garage")
-    lat: float = 18.5204
-    lon: float = 73.8567
-    altitude_m: float = 18.0
+    clock_time: ClockTime = Field(..., description="Property wall-clock HH:MM or HH:MM:SS")
+    zone: ZoneName = Field(..., description="Property geofence zone id, e.g. main_gate, garage")
+    lat: float = Field(18.5204, ge=-90, le=90, allow_inf_nan=False)
+    lon: float = Field(73.8567, ge=-180, le=180, allow_inf_nan=False)
+    altitude_m: float = Field(18.0, ge=0, le=10000, allow_inf_nan=False)
     battery_pct: int = Field(88, ge=0, le=100)
     drone_mode: str = "PATROL"
+
+    @model_validator(mode="after")
+    def _position_from_zone(self) -> "TelemetryPacket":
+        """Without GPS, place the drone at its zone."""
+        if not {"lat", "lon"} & self.model_fields_set and (zone := ZONES.get(self.zone)):
+            self.lat, self.lon = zone.lat, zone.lon
+        return self
 
 
 class DetectedObject(BaseModel):
@@ -26,16 +39,7 @@ class DetectedObject(BaseModel):
     label: str = Field(..., description="Human-readable label, e.g. Blue Ford F150 or Person")
     count: int = Field(1, ge=1)
     confidence: float = Field(0.9, ge=0.0, le=1.0)
-
-    def canonical_identity(self) -> tuple[str, str]:
-        """Normalize object variants into a canonical tracking key and clean display label."""
-        norm = " ".join(self.label.lower().strip().split())
-        if self.category == "person":
-            return "person:unidentified", "Person"
-        if self.category == "vehicle":
-            cleaned = norm.replace("pickup truck", "truck")
-            return f"vehicle:{cleaned.replace(' ', '_')}", self.label.strip()
-        return f"{self.category}:{norm.replace(' ', '_')}", self.label.strip()
+    track_ref: str | None = Field(None, description="Reference of an already known object, e.g. V1")
 
 
 class BoundingBox(BaseModel):
@@ -50,6 +54,8 @@ class FrameAnalysis(BaseModel):
     caption: str
     objects: list[DetectedObject] = Field(default_factory=list)
     activity: str = "monitoring"
+    person_behavior: PersonBehavior = "none"
+    hazards: list[Hazard] = Field(default_factory=list)
     log_line: str = ""
     analyzer_mode: AnalyzerMode = "heuristic"
 
@@ -82,6 +88,7 @@ class IndexedFrame(BaseModel):
     log_line: str
     activity: str
     objects: list[DetectedObject]
+    hazards: list[Hazard] = Field(default_factory=list)
     image_url: str | None = None
     motion_score: float = 0.0
     is_keyframe: bool = True
@@ -99,7 +106,8 @@ class EntityTrack(BaseModel):
     first_seen: str
     last_seen: str
     zones_visited: list[str]
-    consecutive_zone_frames: int = 1
+    ref: str = ""
+    max_count: int = 1
 
 
 class AlertIncident(BaseModel):
@@ -112,6 +120,7 @@ class AlertIncident(BaseModel):
     rule_id: str
     title: str
     recommendation: str
+    subject: str = Field("", exclude=True, description="What the incident is about; used only to avoid repeats")
 
 
 class MissionInfo(BaseModel):
@@ -125,6 +134,10 @@ class MissionInfo(BaseModel):
     vlm_savings_pct: float = 0.0
     alert_count: int = 0
     created_at: str
+    is_demo: bool = False
+    status: Literal["processing", "ready", "failed"] = "ready"
+    status_detail: str = ""
+    expected_frames: int = 0
 
 
 class MissionDetail(BaseModel):
@@ -135,11 +148,11 @@ class MissionDetail(BaseModel):
 
 
 class InjectEventRequest(BaseModel):
-    frame_description: str = Field(..., min_length=3, examples=["Blue truck spotted at garage"])
-    clock_time: str = Field(..., examples=["12:00"])
-    zone: str = Field(..., examples=["garage"])
-    altitude_m: float = 16.0
-    battery_pct: int = 84
+    frame_description: str = Field(..., min_length=3, max_length=2000, examples=["Blue truck spotted at garage"])
+    clock_time: ClockTime = Field(..., examples=["12:00"])
+    zone: ZoneName = Field(..., examples=["garage"])
+    altitude_m: float = Field(16.0, ge=0, le=10000, allow_inf_nan=False)
+    battery_pct: int = Field(84, ge=0, le=100)
     drone_mode: str = "PATROL"
 
 
@@ -170,8 +183,14 @@ class ToolTraceItem(BaseModel):
     result_summary: str
 
 
+class QATurn(BaseModel):
+    question: str = Field(..., max_length=2000)
+    answer: str = Field(..., max_length=8000)
+
+
 class QARequest(BaseModel):
-    question: str = Field(..., min_length=2)
+    question: str = Field(..., min_length=2, max_length=2000)
+    history: list[QATurn] = Field(default_factory=list, max_length=50)
 
 
 class QAResponse(BaseModel):
@@ -180,16 +199,19 @@ class QAResponse(BaseModel):
     citations: list[FrameCitation] = Field(default_factory=list)
     tool_trace: list[ToolTraceItem] = Field(default_factory=list)
     mode: Literal["agent_tools", "grounded_fallback"] = "grounded_fallback"
+    fallback_reason: str | None = None
 
 
 class ExperimentMetricRow(BaseModel):
     strategy: str
     frames_processed: int
+    keyframes: int
     vlm_calls: int
     savings_pct: float
     avg_latency_ms: float
-    event_recall_pct: float
+    event_recall_pct: float | None = None
     est_cost_per_drone_hour_usd: float
+    evidence: str
 
 
 class AlertBenchmarkRow(BaseModel):
@@ -199,6 +221,7 @@ class AlertBenchmarkRow(BaseModel):
     recall_pct: float
     false_positives: int
     missed_criticals: int
+    missed_events: int = 0
 
 
 class ExperimentsPayload(BaseModel):
@@ -207,3 +230,7 @@ class ExperimentsPayload(BaseModel):
     vision_comparison: list[ExperimentMetricRow]
     alerting_comparison: list[AlertBenchmarkRow]
     pytest_cases: list[dict[str, str]]
+    dataset_description: str = ""
+    methodology: str = ""
+    vision_runs: dict[str, Any] | None = None
+    scenario_results: list[dict[str, Any]] = Field(default_factory=list)

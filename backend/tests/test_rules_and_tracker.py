@@ -32,6 +32,12 @@ def test_repeat_vehicle_tracking_and_warn_alert():
             is_keyframe=True,
         ),
         FramePacket(
+            frame_index=1,
+            mission_id="test_repeat",
+            telemetry=TelemetryPacket(timestamp_sec=30, clock_time="08:15", zone="main_gate"),
+            raw_text="Empty perimeter",
+        ),
+        FramePacket(
             frame_index=3,
             mission_id="test_repeat",
             telemetry=TelemetryPacket(timestamp_sec=180, clock_time="12:00", zone="garage"),

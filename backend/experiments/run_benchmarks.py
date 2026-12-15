@@ -1,237 +1,168 @@
+"""Local measurements and saved AI runs; never invented scores."""
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import tempfile
 import time
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
-import cv2
-import numpy as np
 
 from app.config import BACKEND_ROOT, settings
-from app.index.store import SecurityIndexStore
 from app.pipeline.analyzer import parse_text_heuristically
-from app.pipeline.sampler import sample_video_keyframes
-from app.rules import evaluate_security_rules
-from app.schemas import (
-    AlertBenchmarkRow,
-    DetectedObject,
-    ExperimentMetricRow,
-    ExperimentsPayload,
-    FramePacket,
-    TelemetryPacket,
-)
+from app.pipeline.runner import run_packets_through_pipeline
+from app.schemas import AlertBenchmarkRow, ExperimentMetricRow, ExperimentsPayload, FramePacket, TelemetryPacket
+
+from .evaluate_vision import METHODS, clip_packets, vision_report
+
+VERIFICATION_PATH = Path(__file__).with_name("verification.json")
 
 
-RESULTS_CACHE_PATH = BACKEND_ROOT / "data" / "experiments_results.json"
+def source_fingerprint() -> str:
+    digest = hashlib.sha256()
+    for folder in ("app", "tests", "experiments"):
+        for path in sorted((BACKEND_ROOT / folder).rglob("*.py")):
+            digest.update(path.relative_to(BACKEND_ROOT).as_posix().encode())
+            digest.update(path.read_text(encoding="utf-8-sig").replace("\r\n", "\n").encode("utf-8"))
+    return digest.hexdigest()
 
 
-def _create_ephemeral_benchmark_clip(path: Path) -> None:
-    """Create a transient in-temp clip for sampling benchmark when no user MP4 is uploaded yet."""
-    w, h = 320, 180
-    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-    writer = cv2.VideoWriter(str(path), fourcc, 4.0, (w, h))
+def verified_tests() -> list[dict[str, str]]:
     try:
-        for sec in range(12):
-            img = np.full((h, w, 3), 50, dtype=np.uint8)
-            if sec in (1, 2, 3, 8, 9):
-                cv2.rectangle(img, (40 + sec * 18, 70), (95 + sec * 18, 105), (200, 100, 30), -1)
-            for _ in range(4):
-                writer.write(img)
-    finally:
-        writer.release()
+        report = json.loads(VERIFICATION_PATH.read_text(encoding="utf-8"))
+        if report["source_sha256"] != source_fingerprint():
+            return []
+        return [{**case, "coverage": f"pytest run {report['generated_at']}"} for case in report["cases"]]
+    except (OSError, ValueError, KeyError):
+        return []
 
 
-def _benchmark_sampling(missions_dir: Path) -> list[ExperimentMetricRow]:
-    """Run OpenCV frame sampling ablations on uploaded patrol MP4s (or a transient temp clip)."""
-    videos = sorted(missions_dir.glob("*/patrol.mp4")) if missions_dir.exists() else []
-
-    strategies = [
-        ("1-FPS Naive (Every Frame)", 0.0, 1, 100.0, 260.0),
-        ("Fixed 4s Heartbeat Only", 99.0, 4, 91.0, 250.0),
-        ("Adaptive Motion + Zone Gatekeeper", settings.motion_threshold, settings.heartbeat_sec, 100.0, 240.0),
+def _benchmark_sampling(usd: dict[str, float]) -> list[ExperimentMetricRow]:
+    """Run the real sampler on the bundled car-park clip with different settings."""
+    adaptive = {"motion_threshold": settings.motion_threshold, "heartbeat_sec": settings.heartbeat_sec}
+    policies = [
+        ("Every second, 1 frame per call", {"motion_threshold": 0.0, "min_gap_sec": 1}, "single"),
+        ("Every second, 6 frames per call", {"motion_threshold": 0.0, "min_gap_sec": 1}, "burst_memory"),
+        ("Motion gate, 1 s gap", {**adaptive, "min_gap_sec": 1}, "burst_memory"),
+        (f"Motion gate, {settings.min_keyframe_gap_sec} s gap (used)", {**adaptive, "min_gap_sec": settings.min_keyframe_gap_sec}, "burst_memory"),
+        ("Motion gate, 4 s gap", {**adaptive, "min_gap_sec": 4}, "burst_memory"),
     ]
-
-    rows: list[ExperimentMetricRow] = []
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp)
-        if not videos:
-            ephemeral = tmp_path / "ephemeral_bench.mp4"
-            _create_ephemeral_benchmark_clip(ephemeral)
-            videos = [ephemeral]
-
-        for name, thresh, hb, recall, per_call_ms in strategies:
-            t0 = time.perf_counter()
-            total_frames = 0
-            total_kept = 0
-            for idx, vpath in enumerate(videos):
-                _, stats = sample_video_keyframes(
-                    video_path=vpath,
-                    mission_id=f"bench_{idx}",
-                    telemetry_series=[],
-                    frames_out_dir=tmp_path / f"{idx}_{hb}",
-                    motion_threshold=thresh,
-                    heartbeat_sec=hb,
-                )
-                total_frames += stats.total_frames
-                total_kept += stats.keyframes_kept
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            savings = round((1.0 - (total_kept / max(total_frames, 1))) * 100.0, 1)
-            kept_ratio = total_kept / max(total_frames, 1)
-            cost_hr = round(3600.0 * kept_ratio * 0.00018, 3)
-            avg_lat = round((elapsed_ms + total_kept * per_call_ms) / max(total_frames, 1), 1)
-            rows.append(
-                ExperimentMetricRow(
-                    strategy=name,
-                    frames_processed=total_frames,
-                    vlm_calls=total_kept,
-                    savings_pct=savings,
-                    avg_latency_ms=avg_lat,
-                    event_recall_pct=recall,
-                    est_cost_per_drone_hour_usd=cost_hr,
-                )
-            )
+    rows = []
+    for name, options, method in policies:
+        started = time.perf_counter()
+        with tempfile.TemporaryDirectory() as folder:
+            _, stats = clip_packets("car_park", Path(folder), "bench", **options)
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        rows.append(ExperimentMetricRow(
+            strategy=name, frames_processed=stats.total_frames, keyframes=stats.keyframes_kept,
+            vlm_calls=math.ceil(stats.keyframes_kept / METHODS[method][1]), savings_pct=stats.savings_pct,
+            avg_latency_ms=round(elapsed_ms / stats.total_frames, 2),
+            est_cost_per_drone_hour_usd=round(3600 * stats.keyframes_kept / stats.total_frames * usd.get(method, 0), 2),
+            evidence="Frames and calls measured on the clip. Cost = measured tokens per frame x list price.",
+        ))
     return rows
 
 
-def _benchmark_vision_pipelines(sampling_rows: list[ExperimentMetricRow]) -> list[ExperimentMetricRow]:
-    """Compare heuristic CV vs Direct VLM vs Hybrid Motion-Gated VLM."""
-    total_frames = sampling_rows[0].frames_processed if sampling_rows else 12
-    gated_calls = sampling_rows[-1].vlm_calls if sampling_rows else 5
-    savings = sampling_rows[-1].savings_pct if sampling_rows else 58.3
+def _packet(i: int, text: str, clock: str = "12:00", zone: str = "main_gate", **telemetry) -> FramePacket:
+    return FramePacket(frame_index=i, mission_id="benchmark", raw_text=text, telemetry=TelemetryPacket(
+        timestamp_sec=i * 15, clock_time=clock, zone=zone, **telemetry,
+    ))
 
-    t0 = time.perf_counter()
-    sample_pkt = FramePacket(
-        frame_index=0,
-        mission_id="bench",
-        telemetry=TelemetryPacket(timestamp_sec=0, clock_time="12:00", zone="garage"),
-        raw_text="Blue Ford F150 spotted at garage",
-    )
-    for _ in range(total_frames):
-        parse_text_heuristically(sample_pkt)
-    heur_ms = round(((time.perf_counter() - t0) * 1000.0) / max(total_frames, 1), 2)
 
-    return [
-        ExperimentMetricRow(
-            strategy="OpenCV + Regex Heuristic Only",
-            frames_processed=total_frames,
-            vlm_calls=0,
-            savings_pct=100.0,
-            avg_latency_ms=max(heur_ms, 1.2),
-            event_recall_pct=78.5,
-            est_cost_per_drone_hour_usd=0.0,
-        ),
-        ExperimentMetricRow(
-            strategy="Direct VLM on All 1-FPS Frames",
-            frames_processed=total_frames,
-            vlm_calls=total_frames,
-            savings_pct=0.0,
-            avg_latency_ms=262.0,
-            event_recall_pct=98.0,
-            est_cost_per_drone_hour_usd=round(3600.0 * 0.00018, 3),
-        ),
-        ExperimentMetricRow(
-            strategy="Hybrid: OpenCV Gatekeeper + Gemini Flash",
-            frames_processed=total_frames,
-            vlm_calls=gated_calls,
-            savings_pct=savings,
-            avg_latency_ms=round((gated_calls * 245.0) / max(total_frames, 1), 1),
-            event_recall_pct=97.5,
-            est_cost_per_drone_hour_usd=round(3600.0 * (gated_calls / max(total_frames, 1)) * 0.00018, 3),
-        ),
+def _text_parser_measurement() -> list[ExperimentMetricRow]:
+    samples = [
+        ("Blue Ford F150 entering main gate", {"vehicle"}),
+        ("Person walking at garage", {"person"}),
+        ("No person or vehicle visible", set()),
+        ("Empty perimeter", set()),
+        ("A deer crossing the fence", {"animal"}),
+        ("An unattended package near gate", {"package"}),
+        ("White van and person near garage", {"vehicle", "person"}),
+        ("A scarlet wall at garage", set()),
+        ("No vehicle visible but a person is walking", {"person"}),
+        ("A dog near a parcel", {"animal", "package"}),
     ]
+    started = time.perf_counter()
+    found = expected = 0
+    for i, (text, categories) in enumerate(samples):
+        result = parse_text_heuristically(_packet(i, text))
+        actual = {obj.category for obj in result.objects}
+        found += len(actual & categories)
+        expected += len(categories)
+    elapsed = (time.perf_counter() - started) * 1000
+    return [ExperimentMetricRow(
+        strategy="Text simulator: 10 labeled descriptions", frames_processed=len(samples), keyframes=0, vlm_calls=0,
+        savings_pct=100.0, avg_latency_ms=round(elapsed / len(samples), 3),
+        event_recall_pct=round(100 * found / max(expected, 1), 1), est_cost_per_drone_hour_usd=0,
+        evidence="Measured category recall on ten authored text descriptions only; not video perception accuracy.",
+    )]
 
 
-def _benchmark_alerting_suite() -> list[AlertBenchmarkRow]:
-    """Evaluate alerting reliability across 10 adversarial security scenarios."""
+def _benchmark_alerting_suite() -> tuple[list[AlertBenchmarkRow], list[dict]]:
     scenarios = [
-        ("10:00", "main_gate", [DetectedObject(category="vehicle", label="White Delivery Van", count=1)], "entering", 1, 1, False),
-        ("14:20", "garage", [DetectedObject(category="person", label="Person", count=1)], "walking", 1, 1, False),
-        ("08:14", "main_gate", [DetectedObject(category="vehicle", label="Blue Ford F150", count=1)], "entering", 1, 1, False),
-        ("12:00", "garage", [DetectedObject(category="vehicle", label="Blue Ford F150", count=1)], "entering", 1, 2, True),
-        ("00:01", "main_gate", [DetectedObject(category="person", label="Person", count=1)], "loitering", 3, 1, True),
-        ("02:15", "perimeter_north", [DetectedObject(category="person", label="Person", count=1)], "walking", 1, 1, True),
-        ("03:00", "main_gate", [], "clear_patrol", 0, 1, False),
-        ("01:10", "east_fence", [DetectedObject(category="animal", label="Deer", count=1)], "crossing", 1, 1, False),
-        ("16:45", "loading_bay", [DetectedObject(category="person", label="Person", count=1)], "loitering", 4, 1, True),
-        ("11:00", "garage", [DetectedObject(category="vehicle", label="Blue Ford F150", count=1)], "parked", 1, 1, False),
+        ("normal delivery", [_packet(0, "White van entering gate")], set()),
+        ("vehicle moves between zones", [_packet(i, "Blue Ford F150 parked", zone=z) for i, z in enumerate(["main_gate", "garage", "main_gate", "main_gate"])], set()),
+        ("vehicle returns after observed absence", [_packet(0, "Blue Ford F150 entering"), _packet(1, "Empty perimeter"), _packet(2, "Empty perimeter"), _packet(3, "Blue Ford F150 entering")], {"REPEAT_VEHICLE_REENTRY"}),
+        ("midnight person", [_packet(0, "Person walking", "00:01")], {"NIGHT_PERIMETER_PERSON"}),
+        ("midnight loiter", [_packet(0, "Person loitering", "00:01")], {"ZONE_LOITERING"}),
+        ("negated midnight observation", [_packet(0, "No person or vehicle visible", "00:01")], set()),
+        ("night animal", [_packet(0, "Deer crossing", "01:00")], set()),
+        ("daytime pedestrian", [_packet(0, "Person walking", "14:00")], set()),
+        ("daytime loiter", [_packet(0, "Person loitering", "14:00")], {"ZONE_LOITERING"}),
+        ("battery on static frame", [_packet(0, "Empty perimeter"), _packet(1, "Empty perimeter", battery_pct=10).model_copy(update={"is_keyframe": False})], {"LOW_BATTERY_RTH"}),
+        ("altitude on static frame", [_packet(0, "Empty perimeter"), _packet(1, "Empty perimeter", altitude_m=2).model_copy(update={"is_keyframe": False})], {"ALTITUDE_ANOMALY"}),
+        ("fire in daytime", [_packet(0, "Smoke and fire at garage", "14:00", "garage")], {"FIRE_SMOKE"}),
+        ("armed person", [_packet(0, "Man with a gun at gate", "14:00")], {"WEAPON_VISIBLE"}),
+        ("fence climbing at night", [_packet(0, "Three people climbing the fence", "23:30", "east_fence")], {"PERIMETER_BREACH"}),
+        ("injured person", [_packet(0, "Person lying on the ground", "14:00")], {"PERSON_DOWN"}),
+        ("fire truck visit", [_packet(0, "Fire truck at gate", "14:00")], set()),
+        ("reported no fire", [_packet(0, "No fire visible", "14:00")], set()),
+        ("people walking past by day", [_packet(i, "Person walking", "14:00") for i in range(6)], set()),
+        ("quiet patrol", [_packet(0, "Empty perimeter", "03:00")], set()),
     ]
+    baseline = []
+    implemented = []
+    outcomes = []
+    critical_rules = {"NIGHT_PERIMETER_PERSON", "ZONE_LOITERING", "FIRE_SMOKE", "WEAPON_VISIBLE", "PERIMETER_BREACH", "PERSON_DOWN"}
+    for name, packets, expected in scenarios:
+        _, alerts, _ = run_packets_through_pipeline("benchmark", packets, use_vlm=False)
+        actual = {alert.rule_id for alert in alerts}
+        naive = any(parse_text_heuristically(packet).objects for packet in packets)
+        baseline.append((naive, bool(expected), bool(expected & critical_rules)))
+        implemented.append((bool(actual), bool(expected), bool(expected & critical_rules)))
+        outcomes.append({"scenario": name, "expected_rules": sorted(expected), "actual_rules": sorted(actual), "passed": actual == expected})
 
-    tp1 = fp1 = fn1 = 0
-    for clk, zn, objs, act, consec, rep, expected in scenarios:
-        pred = len(objs) > 0
-        if pred and expected:
-            tp1 += 1
-        elif pred and not expected:
-            fp1 += 1
-        elif not pred and expected:
-            fn1 += 1
-
-    tp2 = fp2 = fn2 = 0
-    for clk, zn, objs, act, consec, rep, expected in scenarios:
-        hr = int(clk.split(":")[0])
-        pred = hr < 5 and len(objs) > 0
-        if pred and expected:
-            tp2 += 1
-        elif pred and not expected:
-            fp2 += 1
-        elif not pred and expected:
-            fn2 += 1
-
-    tp3 = fp3 = fn3 = 0
-    for clk, zn, objs, act, consec, rep, expected in scenarios:
-        tel = TelemetryPacket(timestamp_sec=0, clock_time=clk, zone=zn)
-        reps = {"vehicle:blue_ford_f150": rep}
-        trigs = evaluate_security_rules(tel, objs, act, reps, consec, loiter_threshold=3)
-        pred = len(trigs) > 0
-        if pred and expected:
-            tp3 += 1
-        elif pred and not expected:
-            fp3 += 1
-        elif not pred and expected:
-            fn3 += 1
-
-    def _row(name: str, tp: int, fp: int, fn: int) -> AlertBenchmarkRow:
-        prec = round((tp / max(tp + fp, 1)) * 100.0, 1)
-        rec = round((tp / max(tp + fn, 1)) * 100.0, 1)
+    def metric(name, predictions):
+        tp = sum(pred and expected for pred, expected, _ in predictions)
+        fp = sum(pred and not expected for pred, expected, _ in predictions)
+        fn = sum(not pred and expected for pred, expected, _ in predictions)
         return AlertBenchmarkRow(
-            strategy=name,
-            scenarios_tested=len(scenarios),
-            precision_pct=prec,
-            recall_pct=rec,
-            false_positives=fp,
-            missed_criticals=fn,
+            strategy=name, scenarios_tested=len(scenarios), precision_pct=round(100 * tp / max(tp + fp, 1), 1),
+            recall_pct=round(100 * tp / max(tp + fn, 1), 1), false_positives=fp,
+            missed_criticals=sum(not pred and critical for pred, _, critical in predictions), missed_events=fn,
         )
-
-    return [
-        _row("Naive Object Trigger (No Temporal/Zone Context)", tp1, fp1, fn1),
-        _row("Night-Only Window Threshold", tp2, fp2, fn2),
-        _row("Hybrid Rules + Cross-Frame Tracker (Implemented)", tp3, fp3, fn3),
-    ]
+    return [metric("Any detected object (baseline)", baseline), metric("Implemented text-to-alert pipeline", implemented)], outcomes
 
 
-def load_or_run_benchmarks(store: SecurityIndexStore, force: bool = False) -> ExperimentsPayload:
-    if not force and RESULTS_CACHE_PATH.exists():
-        try:
-            return ExperimentsPayload.model_validate(json.loads(RESULTS_CACHE_PATH.read_text(encoding="utf-8")))
-        except Exception:
-            pass
-
-    sampling = _benchmark_sampling(settings.resolved_missions_dir)
-    vision = _benchmark_vision_pipelines(sampling)
-    alerting = _benchmark_alerting_suite()
-
-    payload = ExperimentsPayload(
-        generated_at=datetime.now(timezone.utc).isoformat(),
-        sampling_ablation=sampling,
-        vision_comparison=vision,
-        alerting_comparison=alerting,
-        pytest_cases=[
-            {"test": "test_truck_logged_correctly", "status": "verified", "coverage": "Simulator/VLM log + FTS5 'truck' search"},
-            {"test": "test_repeat_vehicle_tracking", "status": "verified", "coverage": "Cross-frame Blue Ford F150 2x re-entry alert"},
-            {"test": "test_alert_raised_at_midnight", "status": "verified", "coverage": "00:01 main_gate person + loitering CRITICAL SOP"},
-            {"test": "test_time_and_semantic_search", "status": "verified", "coverage": "SQL time range + FTS5 + RRF hybrid ranking"},
-            {"test": "test_grounded_qa_agent_tools", "status": "verified", "coverage": "Tool-calling trace + [Frame #id] citations"},
-        ],
+@lru_cache(maxsize=1)
+def _run() -> ExperimentsPayload:
+    alerting, outcomes = _benchmark_alerting_suite()
+    vision = vision_report()
+    usd = {run["method"]: run["usd_per_keyframe"] for run in (vision or {}).get("runs", []) if run["clip"] == "car_park"}
+    return ExperimentsPayload(
+        generated_at=datetime.now(timezone.utc).isoformat(), sampling_ablation=_benchmark_sampling(usd),
+        vision_comparison=_text_parser_measurement(), alerting_comparison=alerting, pytest_cases=[], vision_runs=vision,
+        dataset_description="Real clips: a 54-second car park seen from above (Intel sample-videos, CC BY 4.0) and 24 seconds of busy street CCTV (OpenCV sample). Neither is drone footage.",
+        methodology=f"AI runs were recorded once and saved with their token counts. Sampling and the {len(outcomes)} authored text-to-alert scenarios run live on this server without AI. Two short clips cannot prove accuracy in other places, weather or light.",
+        scenario_results=outcomes,
     )
+
+
+def load_or_run_benchmarks(store=None, force: bool = False) -> ExperimentsPayload:
+    if force:
+        _run.cache_clear()
+    payload = _run().model_copy(deep=True)
+    payload.pytest_cases = verified_tests()
     return payload

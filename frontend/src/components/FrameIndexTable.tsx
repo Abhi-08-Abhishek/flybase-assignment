@@ -25,13 +25,15 @@ export function FrameIndexTable({
   const [query, setQuery] = useState("");
   const [zone, setZone] = useState("");
   const [mode, setMode] = useState<SearchMode>("hybrid");
-  const [startSec, setStartSec] = useState("");
-  const [endSec, setEndSec] = useState("");
+  const [fromClock, setFromClock] = useState("");
+  const [toClock, setToClock] = useState("");
   const [rows, setRows] = useState<IndexedFrame[]>(initialFrames);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    setRows(initialFrames);
+    // New frames arrive during analysis; do not replace results the operator searched for.
+    if (!query.trim() && !zone && !fromClock && !toClock) setRows(initialFrames);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialFrames, missionId]);
 
   const runSearch = async (nextQuery = query, nextZone = zone, nextMode = mode) => {
@@ -41,12 +43,12 @@ export function FrameIndexTable({
         q: nextQuery.trim() || undefined,
         zone: nextZone || undefined,
         mode: nextMode,
-        start_sec: startSec.trim() ? Number(startSec) : undefined,
-        end_sec: endSec.trim() ? Number(endSec) : undefined,
+        from_clock: fromClock || undefined,
+        to_clock: toClock || undefined,
       });
       setRows(res.results);
     } catch (err) {
-      alert.error(err instanceof Error ? err.message : "Search failed", "Index Query Error");
+      alert.error(err instanceof Error ? err.message : "Search failed", "Search error");
     } finally {
       setLoading(false);
     }
@@ -54,14 +56,14 @@ export function FrameIndexTable({
 
   const zones = Array.from(new Set(initialFrames.map((f) => f.zone)));
   const zoneOptions = [
-    { value: "", label: "All Zones" },
-    ...zones.map((z) => ({ value: z, label: z })),
+    { value: "", label: "All zones" },
+    ...zones.map((z) => ({ value: z, label: z.replaceAll("_", " ") })),
   ];
 
   const modeOptions = [
-    { value: "hybrid", label: "Hybrid (FTS5 + Vector)" },
-    { value: "fts", label: "Keyword (SQLite FTS5)" },
-    { value: "semantic", label: "Semantic (Embeddings)" },
+    { value: "hybrid", label: "Best match" },
+    { value: "fts", label: "Exact words" },
+    { value: "semantic", label: "Similar wording" },
   ];
 
   return (
@@ -69,24 +71,24 @@ export function FrameIndexTable({
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <Database className="h-4 w-4 text-blue-600" />
-          <h2 className="text-[13px] font-semibold text-slate-900">
-            Frame-by-Frame Hybrid Index
+          <h2 className="text-[14px] font-semibold text-slate-900">
+            Frame search
           </h2>
-          <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+          <span className="font-mono text-[12px] text-slate-500 tabular-nums">
             {rows.length} / {initialFrames.length} frames
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void runSearch(); }}>
           <SearchInput
             value={query}
             onChange={(v) => {
               setQuery(v);
-              if (!v.trim() && !zone && !startSec && !endSec) {
+              if (!v.trim() && !zone && !fromClock && !toClock) {
                 setRows(initialFrames);
               }
             }}
-            placeholder="Query objects or scenes (e.g. truck, loitering)..."
+            placeholder="Search, e.g. blue truck"
             className="w-64"
           />
           <Select
@@ -110,57 +112,52 @@ export function FrameIndexTable({
             options={modeOptions}
             className="w-44"
           />
-          <input
-            type="number"
-            min={0}
-            value={startSec}
-            onChange={(e) => setStartSec(e.target.value)}
-            placeholder="Start s"
-            aria-label="Start second"
-            className={`${INPUT_CLS} h-8 w-20 px-2 font-mono text-[11.5px] tabular-nums`}
-          />
-          <input
-            type="number"
-            min={0}
-            value={endSec}
-            onChange={(e) => setEndSec(e.target.value)}
-            placeholder="End s"
-            aria-label="End second"
-            className={`${INPUT_CLS} h-8 w-20 px-2 font-mono text-[11.5px] tabular-nums`}
-          />
+          <label className="flex items-center gap-1.5 text-[12px] text-slate-500">From<input
+            type="time"
+            value={fromClock}
+            onChange={(e) => setFromClock(e.target.value)}
+            aria-label="From clock time"
+            className={`${INPUT_CLS} h-8 px-2 font-mono text-[12px] tabular-nums`}
+          /></label>
+          <label className="flex items-center gap-1.5 text-[12px] text-slate-500">to<input
+            type="time"
+            value={toClock}
+            onChange={(e) => setToClock(e.target.value)}
+            aria-label="To clock time"
+            className={`${INPUT_CLS} h-8 px-2 font-mono text-[12px] tabular-nums`}
+          /></label>
           <button
-            type="button"
-            onClick={() => void runSearch()}
+            type="submit"
             className="bg-primary-btn inline-flex h-8 shrink-0 items-center rounded-md border px-3 text-[12px] font-medium cursor-pointer"
           >
-            Search Index
+            Search
           </button>
           <IconButton
             icon={RefreshCw}
-            label="Reset index filters"
+            label="Clear filters"
             spin={loading}
             onClick={() => {
               setQuery("");
               setZone("");
-              setStartSec("");
-              setEndSec("");
+              setFromClock("");
+              setToClock("");
               setRows(initialFrames);
             }}
           />
-        </div>
+        </form>
       </div>
 
       {/* Sticky Header Scrollable Table */}
       <div className="max-h-72 overflow-auto">
         <table className="w-full border-collapse text-left text-[12px]">
-          <thead className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 text-[11px] font-semibold uppercase tracking-wide text-slate-500 backdrop-blur-xs">
+          <thead className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 text-[12px] font-semibold uppercase tracking-wide text-slate-500 backdrop-blur-xs">
             <tr>
               <th className="px-3 py-2">Frame</th>
               <th className="px-3 py-2">Time</th>
               <th className="px-3 py-2">Zone</th>
               <th className="px-3 py-2">Preview</th>
               <th className="px-3 py-2">Objects</th>
-              <th className="px-3 py-2">Indexed Description</th>
+              <th className="px-3 py-2">What was seen</th>
               <th className="px-3 py-2 text-right">Motion</th>
             </tr>
           </thead>
@@ -168,7 +165,7 @@ export function FrameIndexTable({
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-6 text-center text-[12px] text-slate-400">
-                  No frames matched your index query.
+                  No frames match this search.
                 </td>
               </tr>
             ) : (
@@ -183,14 +180,14 @@ export function FrameIndexTable({
                       selected ? "bg-blue-50/70" : ""
                     }`}
                   >
-                    <td className="px-3 py-2 font-mono text-[11.5px] font-semibold text-slate-900 tabular-nums">
+                    <td className="px-3 py-2 font-mono text-[12px] font-semibold text-slate-900 tabular-nums">
                       #{row.id}
                     </td>
-                    <td className="px-3 py-2 font-mono text-[11.5px] text-slate-600 tabular-nums">
+                    <td className="px-3 py-2 font-mono text-[12px] text-slate-600 tabular-nums">
                       {row.clock_time} ({row.timestamp_sec}s)
                     </td>
-                    <td className="px-3 py-2 font-mono text-[11.5px] text-slate-700">
-                      {row.zone}
+                    <td className="px-3 py-2 font-mono text-[12px] text-slate-700">
+                      {row.zone.replaceAll("_", " ")}
                     </td>
                     <td className="px-3 py-2">
                       {thumb ? (
@@ -200,7 +197,7 @@ export function FrameIndexTable({
                           className="h-9 w-16 rounded-md border border-slate-200 object-cover"
                         />
                       ) : (
-                        <span className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10.5px] text-slate-500">
+                        <span className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[12px] text-slate-500">
                           SIM
                         </span>
                       )}
@@ -208,12 +205,12 @@ export function FrameIndexTable({
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap gap-1">
                         {row.objects.length === 0 ? (
-                          <span className="text-[11px] text-slate-400">none</span>
+                          <span className="text-[12px] text-slate-400">{row.analyzer_mode === "unavailable" ? "unknown" : "none"}</span>
                         ) : (
                           row.objects.map((o, i) => (
                             <StatusPill
                               key={`${o.label}-${i}`}
-                              label={o.label}
+                              label={o.count > 1 ? `${o.count} × ${o.label}` : o.label}
                               tone={o.category === "person" ? "WARN" : "INFO"}
                               dot={false}
                             />
@@ -223,9 +220,9 @@ export function FrameIndexTable({
                     </td>
                     <td className="max-w-md px-3 py-2 text-slate-700">
                       <p className="truncate font-medium text-slate-900">{row.log_line}</p>
-                      <p className="truncate text-[11px] text-slate-500">{row.caption}</p>
+                      <p className="truncate text-[12px] text-slate-500">{row.caption}</p>
                     </td>
-                    <td className="px-3 py-2 text-right font-mono text-[11.5px] text-slate-600 tabular-nums">
+                    <td className="px-3 py-2 text-right font-mono text-[12px] text-slate-600 tabular-nums">
                       {(row.motion_score * 100).toFixed(1)}%
                     </td>
                   </tr>

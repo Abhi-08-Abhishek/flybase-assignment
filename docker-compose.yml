@@ -9,3 +9,8 @@ services:
       - backend/.env
     environment:
       - PORT=9005
+    volumes:
+      - flytbase-data:/app/backend/data
+
+volumes:
+  flytbase-data:

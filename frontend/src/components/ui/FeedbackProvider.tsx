@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 
@@ -88,15 +88,16 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [pendingConfirm]);
 
-  const value: FeedbackContextValue = {
-    alert: {
-      success: (m, t) => pushToast("emerald", m, t),
-      error: (m, t) => pushToast("rose", m, t),
-      warning: (m, t) => pushToast("amber", m, t),
-      info: (m, t) => pushToast("blue", m, t),
-    },
+  const feedbackAlert = useMemo<FeedbackContextValue["alert"]>(() => ({
+    success: (m, t) => pushToast("emerald", m, t),
+    error: (m, t) => pushToast("rose", m, t),
+    warning: (m, t) => pushToast("amber", m, t),
+    info: (m, t) => pushToast("blue", m, t),
+  }), [pushToast]);
+  const value = useMemo<FeedbackContextValue>(() => ({
+    alert: feedbackAlert,
     confirm,
-  };
+  }), [feedbackAlert, confirm]);
 
   return (
     <FeedbackContext.Provider value={value}>
@@ -153,7 +154,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                   }`}
                 />
                 <div className="flex-1 p-3.5">
-                  <p className="text-[12.5px] font-semibold text-slate-900">
+                  <p className="text-[13px] font-semibold text-slate-900">
                     {pendingConfirm.opts.title}
                   </p>
                   <p className="mt-1 text-[12px] leading-snug text-slate-600">

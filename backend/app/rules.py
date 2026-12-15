@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from .schemas import DetectedObject, Severity, TelemetryPacket
+from .config import settings
+from .schemas import FrameAnalysis, Severity, TelemetryPacket
 
 
-NIGHT_HOURS = set(range(0, 5))  # 00:00 - 04:59
 PERIMETER_ZONES = {"main_gate", "perimeter_north", "loading_bay", "east_fence"}
 
 
@@ -14,6 +14,7 @@ class RuleTrigger:
     severity: Severity
     title: str
     default_recommendation: str
+    subject: str = ""
 
 
 def parse_hour(clock_time: str) -> int:
@@ -29,29 +30,49 @@ def format_zone(zone: str) -> str:
     return zone.replace("_", " ").strip()
 
 
+def is_night(clock_time: str) -> bool:
+    hour, start, end = parse_hour(clock_time), settings.night_start_hour, settings.night_end_hour
+    return hour >= start or hour < end if start > end else start <= hour < end
+
+
 def evaluate_security_rules(
     telemetry: TelemetryPacket,
-    objects: list[DetectedObject],
-    activity: str,
-    repeat_counts: dict[str, int],
-    consecutive_person_frames: int,
-    loiter_threshold: int = 3,
+    analysis: FrameAnalysis,
+    repeat_counts: dict[str, tuple[str, int]],
+    dwell_sec: int,
 ) -> list[RuleTrigger]:
     """Evaluate deterministic security and safety policies with zero prompt drift."""
     triggers: list[RuleTrigger] = []
-    hour = parse_hour(telemetry.clock_time)
-    is_night = hour in NIGHT_HOURS
     zone_norm = telemetry.zone.lower().strip()
     zone_human = format_zone(zone_norm)
-    activity_lower = activity.lower()
 
-    has_person = any(o.category == "person" for o in objects)
-    vehicles = [o for o in objects if o.category == "vehicle"]
+    has_person = any(o.category == "person" for o in analysis.objects)
+    vehicles = [o for o in analysis.objects if o.category == "vehicle"]
 
-    # Rule 1: Person loitering (consecutive frames or explicit loitering activity)
-    if has_person and (
-        consecutive_person_frames >= loiter_threshold or "loiter" in activity_lower
-    ):
+    # Rule 0: emergencies apply at any hour and in any zone.
+    hazards = set(analysis.hazards)
+    people = sum(o.count for o in analysis.objects if o.category == "person")
+    where = f"at {zone_human}, {telemetry.clock_time}."
+    if hazards & {"fire", "smoke"}:
+        seen = " and ".join(h for h in ("fire", "smoke") if h in hazards).capitalize()
+        triggers.append(RuleTrigger("FIRE_SMOKE", "CRITICAL", f"{seen} {where}", "Call the fire service, keep the drone upwind at a safe height, and stream live video to responders."))
+    if "explosion" in hazards:
+        triggers.append(RuleTrigger("EXPLOSION", "CRITICAL", f"Explosion {where}", "Call emergency services, evacuate the area, and keep the drone at a safe distance."))
+    if "gas_leak" in hazards:
+        triggers.append(RuleTrigger("GAS_LEAK", "CRITICAL", f"Gas leak {where}", "Evacuate the area, avoid any spark, keep the drone away, and call the fire service."))
+    if "weapon" in hazards:
+        triggers.append(RuleTrigger("WEAPON_VISIBLE", "CRITICAL", f"Weapon visible {where}", "Call the police, keep guards back, and track from a safe distance."))
+    if "intrusion" in hazards:
+        who = f" by {people} {'person' if people == 1 else 'people'}" if people else ""
+        triggers.append(RuleTrigger("PERIMETER_BREACH", "CRITICAL", f"Perimeter breach{who} {where}", "Track the intruder, dispatch guards to intercept, and lock nearby gates."))
+    if "person_down" in hazards:
+        triggers.append(RuleTrigger("PERSON_DOWN", "CRITICAL", f"Person down {where}", "Send medical help, hover over the person, and light the area."))
+    # The same person does not also need a loitering or after-hours alert.
+    person_handled = bool(hazards & {"weapon", "intrusion", "person_down"})
+
+    # Rule 1: people stayed for the dwell time, or an operator typed "loitering". The AI's word alone is not enough.
+    reported = analysis.person_behavior == "loitering" and analysis.analyzer_mode == "simulator"
+    if has_person and not person_handled and (reported or dwell_sec >= settings.loiter_dwell_sec):
         triggers.append(
             RuleTrigger(
                 rule_id="ZONE_LOITERING",
@@ -64,7 +85,7 @@ def evaluate_security_rules(
             )
         )
     # Rule 2: After-hours person in perimeter/entry zone (even on first frame)
-    elif has_person and is_night and zone_norm in PERIMETER_ZONES:
+    elif has_person and not person_handled and is_night(telemetry.clock_time) and zone_norm in PERIMETER_ZONES:
         triggers.append(
             RuleTrigger(
                 rule_id="NIGHT_PERIMETER_PERSON",
@@ -79,21 +100,21 @@ def evaluate_security_rules(
 
     # Rule 3: Repeat vehicle sighting across patrol timeline
     for v in vehicles:
-        key, _ = v.canonical_identity()
-        seen = repeat_counts.get(key, 1)
+        label, seen = repeat_counts.get(v.track_ref or "", (v.label, 1))
         if seen >= 2:
             triggers.append(
                 RuleTrigger(
                     rule_id="REPEAT_VEHICLE_REENTRY",
                     severity="WARN",
                     title=(
-                        f"{v.label} re-entered property ({seen}x today) at "
+                        f"{label} seen on {seen} separated visits this mission at "
                         f"{zone_human}, {telemetry.clock_time}."
                     ),
                     default_recommendation=(
-                        f"Cross-check {v.label} against authorized visitor log and capture "
+                        f"Cross-check {label} against authorized visitor log and capture "
                         f"high-resolution plate frame at {zone_human}."
                     ),
+                    subject=f"{v.track_ref}#{seen}",
                 )
             )
 

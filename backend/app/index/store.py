@@ -4,10 +4,14 @@ import hashlib
 import json
 import re
 import sqlite3
+from contextlib import contextmanager
+from typing import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 import numpy as np
 
+from ..time_utils import clock_in_window
+from ..vocab import content_terms, index_terms, required_groups
 from ..schemas import (
     AlertIncident,
     DetectedObject,
@@ -43,11 +47,13 @@ def compute_text_embedding(text: str) -> np.ndarray:
     return vec
 
 
-def _sanitize_fts_query(raw: str) -> str:
-    tokens = re.findall(r"[a-zA-Z0-9_]+", raw.strip())
-    if not tokens:
-        return ""
-    return " OR ".join(f'"{t}"*' for t in tokens)
+def _fts_any(terms: list[str]) -> str:
+    """Whole-word match; longer words also match their endings (enter -> entering)."""
+    return "(" + " OR ".join(f'"{t}"*' if len(t) >= 4 else f'"{t}"' for t in terms) + ")"
+
+
+class MissionDeleted(Exception):
+    """The mission was removed while work on it was still running."""
 
 
 class SecurityIndexStore:
@@ -58,11 +64,16 @@ class SecurityIndexStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON;")
-        return conn
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
@@ -79,7 +90,10 @@ class SecurityIndexStore:
                     total_frames INTEGER NOT NULL DEFAULT 0,
                     keyframes_analyzed INTEGER NOT NULL DEFAULT 0,
                     vlm_savings_pct REAL NOT NULL DEFAULT 0.0,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'ready',
+                    status_detail TEXT NOT NULL DEFAULT '',
+                    expected_frames INTEGER NOT NULL DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS frame_events (
@@ -98,6 +112,7 @@ class SecurityIndexStore:
                     log_line TEXT NOT NULL,
                     activity TEXT NOT NULL,
                     objects_json TEXT NOT NULL,
+                    hazards_json TEXT NOT NULL DEFAULT '[]',
                     image_url TEXT,
                     motion_score REAL NOT NULL DEFAULT 0.0,
                     is_keyframe INTEGER NOT NULL DEFAULT 1,
@@ -108,6 +123,11 @@ class SecurityIndexStore:
                     ON frame_events(mission_id, timestamp_sec);
                 CREATE INDEX IF NOT EXISTS idx_frames_mission_zone
                     ON frame_events(mission_id, zone);
+
+                CREATE TABLE IF NOT EXISTS tracker_snapshots (
+                    mission_id TEXT PRIMARY KEY REFERENCES missions(id) ON DELETE CASCADE,
+                    state_json TEXT NOT NULL
+                );
 
                 CREATE VIRTUAL TABLE IF NOT EXISTS frames_fts USING fts5(
                     frame_id UNINDEXED,
@@ -134,7 +154,9 @@ class SecurityIndexStore:
                     first_seen TEXT NOT NULL,
                     last_seen TEXT NOT NULL,
                     zones_json TEXT NOT NULL,
-                    consecutive_zone_frames INTEGER NOT NULL DEFAULT 1
+                    consecutive_zone_frames INTEGER NOT NULL DEFAULT 1,
+                    ref TEXT NOT NULL DEFAULT '',
+                    max_count INTEGER NOT NULL DEFAULT 1
                 );
 
                 CREATE TABLE IF NOT EXISTS alert_incidents (
@@ -148,8 +170,23 @@ class SecurityIndexStore:
                     title TEXT NOT NULL,
                     recommendation TEXT NOT NULL
                 );
+                CREATE INDEX IF NOT EXISTS idx_alerts_mission ON alert_incidents(mission_id);
+                CREATE INDEX IF NOT EXISTS idx_entities_mission ON entity_tracks(mission_id);
+                CREATE INDEX IF NOT EXISTS idx_embeddings_mission ON frame_embeddings(mission_id);
                 """
             )
+            # Databases created before these columns existed.
+            self._add_column(conn, "missions", "status", "TEXT NOT NULL DEFAULT 'ready'")
+            self._add_column(conn, "missions", "status_detail", "TEXT NOT NULL DEFAULT ''")
+            self._add_column(conn, "missions", "expected_frames", "INTEGER NOT NULL DEFAULT 0")
+            self._add_column(conn, "frame_events", "hazards_json", "TEXT NOT NULL DEFAULT '[]'")
+            self._add_column(conn, "entity_tracks", "ref", "TEXT NOT NULL DEFAULT ''")
+            self._add_column(conn, "entity_tracks", "max_count", "INTEGER NOT NULL DEFAULT 1")
+
+    @staticmethod
+    def _add_column(conn: sqlite3.Connection, table: str, column: str, declaration: str) -> None:
+        if column not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
 
     def _row_to_frame(self, row: sqlite3.Row, score: float | None = None) -> IndexedFrame:
         raw_objs = json.loads(row["objects_json"])
@@ -170,6 +207,7 @@ class SecurityIndexStore:
             log_line=row["log_line"],
             activity=row["activity"],
             objects=objects,
+            hazards=json.loads(row["hazards_json"]),
             image_url=row["image_url"],
             motion_score=row["motion_score"],
             is_keyframe=bool(row["is_keyframe"]),
@@ -183,237 +221,123 @@ class SecurityIndexStore:
         frames: list[IndexedFrame],
         alerts: list[AlertIncident],
         entities: list[EntityTrack],
+        tracker_snapshot: dict | None = None,
     ) -> MissionDetail:
         """Atomically persist or replace a complete mission and all indexed frames/alerts."""
         with self._connect() as conn:
             conn.execute("DELETE FROM frames_fts WHERE mission_id = ?", (mission.id,))
             conn.execute("DELETE FROM missions WHERE id = ?", (mission.id,))
-
-            conn.execute(
-                """
-                INSERT INTO missions (
-                    id, title, source_type, one_line_summary, video_url,
-                    total_frames, keyframes_analyzed, vlm_savings_pct, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    mission.id,
-                    mission.title,
-                    mission.source_type,
-                    mission.one_line_summary,
-                    mission.video_url,
-                    mission.total_frames,
-                    mission.keyframes_analyzed,
-                    mission.vlm_savings_pct,
-                    mission.created_at,
-                ),
-            )
-
-            local_to_db_id: dict[int, int] = {}
-            for f in frames:
-                cur = conn.execute(
-                    """
-                    INSERT INTO frame_events (
-                        mission_id, frame_index, timestamp_sec, clock_time, zone,
-                        lat, lon, altitude_m, battery_pct, drone_mode,
-                        caption, log_line, activity, objects_json, image_url,
-                        motion_score, is_keyframe, analyzer_mode
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        mission.id,
-                        f.frame_index,
-                        f.timestamp_sec,
-                        f.clock_time,
-                        f.zone,
-                        f.lat,
-                        f.lon,
-                        f.altitude_m,
-                        f.battery_pct,
-                        f.drone_mode,
-                        f.caption,
-                        f.log_line,
-                        f.activity,
-                        json.dumps([o.model_dump() for o in f.objects]),
-                        f.image_url,
-                        f.motion_score,
-                        1 if f.is_keyframe else 0,
-                        f.analyzer_mode,
-                    ),
-                )
-                db_id = int(cur.lastrowid)
-                local_to_db_id[f.id] = db_id
-
-                objects_text = " ".join(
-                    f"{o.category} {o.color or ''} {o.label}" for o in f.objects
-                )
-                conn.execute(
-                    "INSERT INTO frames_fts (frame_id, mission_id, caption, log_line, objects_text, zone) VALUES (?, ?, ?, ?, ?, ?)",
-                    (db_id, mission.id, f.caption, f.log_line, objects_text, f.zone.replace("_", " ")),
-                )
-                embed_text = f"{f.clock_time} {f.zone.replace('_', ' ')} {f.caption} {f.log_line} {objects_text}"
-                vec = compute_text_embedding(embed_text)
-                conn.execute(
-                    "INSERT INTO frame_embeddings (frame_id, mission_id, vector) VALUES (?, ?, ?)",
-                    (db_id, mission.id, vec.tobytes()),
-                )
-
-            for e in entities:
-                conn.execute(
-                    """
-                    INSERT INTO entity_tracks (
-                        mission_id, canonical_key, display_label, category,
-                        seen_count, first_seen, last_seen, zones_json, consecutive_zone_frames
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        mission.id,
-                        e.canonical_key,
-                        e.display_label,
-                        e.category,
-                        e.seen_count,
-                        e.first_seen,
-                        e.last_seen,
-                        json.dumps(e.zones_visited),
-                        e.consecutive_zone_frames,
-                    ),
-                )
-
-            for a in alerts:
-                mapped_frame_id = local_to_db_id.get(a.frame_id, next(iter(local_to_db_id.values()), 1))
-                conn.execute(
-                    """
-                    INSERT INTO alert_incidents (
-                        mission_id, frame_id, clock_time, zone, severity, rule_id, title, recommendation
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        mission.id,
-                        mapped_frame_id,
-                        a.clock_time,
-                        a.zone,
-                        a.severity,
-                        a.rule_id,
-                        a.title,
-                        a.recommendation,
-                    ),
-                )
-
+            self._insert(conn, "missions", {
+                "id": mission.id, "title": mission.title, "source_type": mission.source_type,
+                "one_line_summary": mission.one_line_summary, "video_url": mission.video_url,
+                "total_frames": mission.total_frames, "keyframes_analyzed": mission.keyframes_analyzed,
+                "vlm_savings_pct": mission.vlm_savings_pct, "created_at": mission.created_at,
+                "status": mission.status, "status_detail": mission.status_detail, "expected_frames": mission.expected_frames,
+            })
+            self._write_block(conn, mission.id, frames, alerts, entities, tracker_snapshot)
         detail = self.get_mission_detail(mission.id)
         assert detail is not None
         return detail
 
-    def append_frame_event(
+    def append_frames(
         self,
         mission_id: str,
-        frame: IndexedFrame,
+        frames: list[IndexedFrame],
         alerts: list[AlertIncident],
         entities: list[EntityTrack],
-        one_line_summary: str,
-    ) -> tuple[IndexedFrame, list[AlertIncident]]:
-        """Append a live injected frame + updated entities/alerts into an existing mission."""
+        tracker_snapshot: dict,
+        summary: str | None = None,
+    ) -> tuple[list[IndexedFrame], list[AlertIncident]]:
+        """Add newly processed frames to an existing mission in one transaction."""
         with self._connect() as conn:
-            cur = conn.execute(
-                """
-                INSERT INTO frame_events (
-                    mission_id, frame_index, timestamp_sec, clock_time, zone,
-                    lat, lon, altitude_m, battery_pct, drone_mode,
-                    caption, log_line, activity, objects_json, image_url,
-                    motion_score, is_keyframe, analyzer_mode
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    mission_id,
-                    frame.frame_index,
-                    frame.timestamp_sec,
-                    frame.clock_time,
-                    frame.zone,
-                    frame.lat,
-                    frame.lon,
-                    frame.altitude_m,
-                    frame.battery_pct,
-                    frame.drone_mode,
-                    frame.caption,
-                    frame.log_line,
-                    frame.activity,
-                    json.dumps([o.model_dump() for o in frame.objects]),
-                    frame.image_url,
-                    frame.motion_score,
-                    1,
-                    frame.analyzer_mode,
-                ),
-            )
-            db_id = int(cur.lastrowid)
-            objects_text = " ".join(f"{o.category} {o.color or ''} {o.label}" for o in frame.objects)
-            conn.execute(
-                "INSERT INTO frames_fts (frame_id, mission_id, caption, log_line, objects_text, zone) VALUES (?, ?, ?, ?, ?, ?)",
-                (db_id, mission_id, frame.caption, frame.log_line, objects_text, frame.zone.replace("_", " ")),
-            )
-            vec = compute_text_embedding(
-                f"{frame.clock_time} {frame.zone.replace('_', ' ')} {frame.caption} {frame.log_line} {objects_text}"
-            )
-            conn.execute(
-                "INSERT INTO frame_embeddings (frame_id, mission_id, vector) VALUES (?, ?, ?)",
-                (db_id, mission_id, vec.tobytes()),
-            )
-
-            conn.execute("DELETE FROM entity_tracks WHERE mission_id = ?", (mission_id,))
-            for e in entities:
-                conn.execute(
-                    """
-                    INSERT INTO entity_tracks (
-                        mission_id, canonical_key, display_label, category,
-                        seen_count, first_seen, last_seen, zones_json, consecutive_zone_frames
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        mission_id,
-                        e.canonical_key,
-                        e.display_label,
-                        e.category,
-                        e.seen_count,
-                        e.first_seen,
-                        e.last_seen,
-                        json.dumps(e.zones_visited),
-                        e.consecutive_zone_frames,
-                    ),
-                )
-
-            saved_alerts: list[AlertIncident] = []
-            for a in alerts:
-                acur = conn.execute(
-                    """
-                    INSERT INTO alert_incidents (
-                        mission_id, frame_id, clock_time, zone, severity, rule_id, title, recommendation
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        mission_id,
-                        db_id,
-                        a.clock_time,
-                        a.zone,
-                        a.severity,
-                        a.rule_id,
-                        a.title,
-                        a.recommendation,
-                    ),
-                )
-                saved_alerts.append(
-                    a.model_copy(update={"id": int(acur.lastrowid), "frame_id": db_id})
-                )
-
+            if conn.execute("UPDATE missions SET id = id WHERE id = ?", (mission_id,)).rowcount == 0:
+                raise MissionDeleted(mission_id)
+            ids, saved_alerts = self._write_block(conn, mission_id, frames, alerts, entities, tracker_snapshot)
             conn.execute(
                 """
-                UPDATE missions
-                SET total_frames = total_frames + 1,
-                    keyframes_analyzed = keyframes_analyzed + 1,
-                    one_line_summary = ?
-                WHERE id = ?
+                UPDATE missions SET
+                    total_frames = (SELECT COUNT(*) FROM frame_events WHERE mission_id = :id),
+                    keyframes_analyzed = (SELECT COALESCE(SUM(is_keyframe), 0) FROM frame_events WHERE mission_id = :id),
+                    vlm_savings_pct = (SELECT ROUND(100.0 * (COUNT(*) - SUM(is_keyframe)) / COUNT(*), 1) FROM frame_events WHERE mission_id = :id),
+                    one_line_summary = COALESCE(:summary, one_line_summary)
+                WHERE id = :id
                 """,
-                (one_line_summary, mission_id),
+                {"id": mission_id, "summary": summary},
             )
-            row = conn.execute("SELECT * FROM frame_events WHERE id = ?", (db_id,)).fetchone()
-            return self._row_to_frame(row), saved_alerts
+        return [f.model_copy(update={"id": ids[f.id]}) for f in frames], saved_alerts
+
+    def finish_mission(self, mission_id: str, summary: str, recommendations: dict[int, str]) -> None:
+        with self._connect() as conn:
+            updated = conn.execute("UPDATE missions SET status = 'ready', one_line_summary = ? WHERE id = ?", (summary, mission_id))
+            if updated.rowcount == 0:
+                raise MissionDeleted(mission_id)
+            conn.executemany("UPDATE alert_incidents SET recommendation = ? WHERE id = ?", [(text, alert_id) for alert_id, text in recommendations.items()])
+
+    def fail_mission(self, mission_id: str, reason: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE missions SET status = 'failed', status_detail = ? WHERE id = ?", (reason, mission_id))
+
+    def fail_interrupted(self) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE missions SET status = 'failed', status_detail = 'Interrupted by a restart. Please upload the video again.' WHERE status = 'processing'")
+
+    @staticmethod
+    def _insert(conn: sqlite3.Connection, table: str, values: dict[str, object]) -> int:
+        columns, marks = ", ".join(values), ", ".join("?" * len(values))
+        return int(conn.execute(f"INSERT INTO {table} ({columns}) VALUES ({marks})", list(values.values())).lastrowid)
+
+    def _write_block(
+        self,
+        conn: sqlite3.Connection,
+        mission_id: str,
+        frames: list[IndexedFrame],
+        alerts: list[AlertIncident],
+        entities: list[EntityTrack],
+        tracker_snapshot: dict | None,
+    ) -> tuple[dict[int, int], list[AlertIncident]]:
+        """Insert frames and alerts, replace object groups. Returns local frame id -> database id."""
+        ids: dict[int, int] = {}
+        for f in frames:
+            db_id = self._insert(conn, "frame_events", {
+                "mission_id": mission_id, "frame_index": f.frame_index, "timestamp_sec": f.timestamp_sec,
+                "clock_time": f.clock_time, "zone": f.zone, "lat": f.lat, "lon": f.lon, "altitude_m": f.altitude_m,
+                "battery_pct": f.battery_pct, "drone_mode": f.drone_mode, "caption": f.caption, "log_line": f.log_line,
+                "activity": f.activity, "objects_json": json.dumps([o.model_dump() for o in f.objects]),
+                "hazards_json": json.dumps(f.hazards), "image_url": f.image_url, "motion_score": f.motion_score,
+                "is_keyframe": int(f.is_keyframe), "analyzer_mode": f.analyzer_mode,
+            })
+            ids[f.id] = db_id
+            zone = f.zone.replace("_", " ")
+            objects_text = " ".join([*(index_terms(o) for o in f.objects), *(h.replace("_", " ") for h in f.hazards)])
+            self._insert(conn, "frames_fts", {
+                "frame_id": db_id, "mission_id": mission_id, "caption": f.caption, "log_line": f.log_line,
+                "objects_text": objects_text, "zone": zone,
+            })
+            self._insert(conn, "frame_embeddings", {
+                "frame_id": db_id, "mission_id": mission_id,
+                "vector": compute_text_embedding(f"{f.clock_time} {zone} {f.caption} {f.log_line} {objects_text}").tobytes(),
+            })
+        conn.execute("DELETE FROM entity_tracks WHERE mission_id = ?", (mission_id,))
+        for e in entities:
+            self._insert(conn, "entity_tracks", {
+                "mission_id": mission_id, "canonical_key": e.canonical_key, "display_label": e.display_label,
+                "category": e.category, "seen_count": e.seen_count, "first_seen": e.first_seen, "last_seen": e.last_seen,
+                "zones_json": json.dumps(e.zones_visited), "ref": e.ref, "max_count": e.max_count,
+            })
+        saved_alerts = []
+        for a in alerts:
+            frame_id = ids[a.frame_id]
+            alert_id = self._insert(conn, "alert_incidents", {
+                "mission_id": mission_id, "frame_id": frame_id, "clock_time": a.clock_time, "zone": a.zone,
+                "severity": a.severity, "rule_id": a.rule_id, "title": a.title, "recommendation": a.recommendation,
+            })
+            saved_alerts.append(a.model_copy(update={"id": alert_id, "frame_id": frame_id}))
+        if tracker_snapshot is not None:
+            conn.execute(
+                "INSERT INTO tracker_snapshots (mission_id, state_json) VALUES (?, ?) ON CONFLICT(mission_id) DO UPDATE SET state_json = excluded.state_json",
+                (mission_id, json.dumps(tracker_snapshot)),
+            )
+        return ids, saved_alerts
 
     def list_missions(self) -> list[MissionInfo]:
         with self._connect() as conn:
@@ -426,25 +350,15 @@ class SecurityIndexStore:
                 ORDER BY m.created_at DESC
                 """
             ).fetchall()
-            return [
-                MissionInfo(
-                    id=r["id"],
-                    title=r["title"],
-                    source_type=r["source_type"],
-                    one_line_summary=r["one_line_summary"],
-                    video_url=r["video_url"],
-                    total_frames=r["total_frames"],
-                    keyframes_analyzed=r["keyframes_analyzed"],
-                    vlm_savings_pct=r["vlm_savings_pct"],
-                    alert_count=r["alert_count"],
-                    created_at=r["created_at"],
-                )
-                for r in rows
-            ]
+            return [self._row_to_mission(r) for r in rows]
+
+    @staticmethod
+    def _row_to_mission(row: sqlite3.Row) -> MissionInfo:
+        return MissionInfo(**dict(row), is_demo=row["id"].startswith("demo_"))
 
     def get_mission_detail(self, mission_id: str) -> MissionDetail | None:
         with self._connect() as conn:
-            m = conn.execute("SELECT * FROM missions WHERE id = ?", (mission_id,)).fetchone()
+            m = conn.execute("SELECT *, (SELECT COUNT(*) FROM alert_incidents WHERE mission_id = missions.id) AS alert_count FROM missions WHERE id = ?", (mission_id,)).fetchone()
             if m is None:
                 return None
             frame_rows = conn.execute(
@@ -486,23 +400,21 @@ class SecurityIndexStore:
                     first_seen=r["first_seen"],
                     last_seen=r["last_seen"],
                     zones_visited=json.loads(r["zones_json"]),
-                    consecutive_zone_frames=r["consecutive_zone_frames"],
+                    ref=r["ref"],
+                    max_count=r["max_count"],
                 )
                 for r in entity_rows
             ]
-            info = MissionInfo(
-                id=m["id"],
-                title=m["title"],
-                source_type=m["source_type"],
-                one_line_summary=m["one_line_summary"],
-                video_url=m["video_url"],
-                total_frames=m["total_frames"],
-                keyframes_analyzed=m["keyframes_analyzed"],
-                vlm_savings_pct=m["vlm_savings_pct"],
-                alert_count=len(alerts),
-                created_at=m["created_at"],
-            )
-            return MissionDetail(mission=info, frames=frames, alerts=alerts, entities=entities)
+            return MissionDetail(mission=self._row_to_mission(m), frames=frames, alerts=alerts, entities=entities)
+
+    def has_mission(self, mission_id: str) -> bool:
+        with self._connect() as conn:
+            return conn.execute("SELECT 1 FROM missions WHERE id = ?", (mission_id,)).fetchone() is not None
+
+    def get_tracker_snapshot(self, mission_id: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT state_json FROM tracker_snapshots WHERE mission_id = ?", (mission_id,)).fetchone()
+            return json.loads(row[0]) if row else None
 
     def search_frames(
         self,
@@ -514,107 +426,68 @@ class SecurityIndexStore:
         end_sec: int | None = None,
         mode: SearchMode = "hybrid",
         limit: int = 50,
+        clock_window: tuple[str, str] | None = None,
     ) -> list[IndexedFrame]:
-        """Search frames via time/zone SQL, FTS5 keyword BM25, semantic cosine, or Reciprocal Rank Fusion."""
+        """Filter by time, zone and object, then rank text matches. No textual evidence means no results."""
+        clauses = ["fe.mission_id = ?"]
+        params: list[object] = [mission_id]
+        if zone_filter.strip():
+            clauses.append("LOWER(fe.zone) = LOWER(?)")
+            params.append(zone_filter.strip())
+        if start_sec is not None:
+            clauses.append("fe.timestamp_sec >= ?")
+            params.append(start_sec)
+        if end_sec is not None:
+            clauses.append("fe.timestamp_sec <= ?")
+            params.append(end_sec)
+        if clock_window:
+            clauses.append("clock_in_window(fe.clock_time, ?, ?)")
+            params += clock_window
+        if object_terms := content_terms(obj_filter):
+            clauses.append("fe.id IN (SELECT frame_id FROM frames_fts WHERE mission_id = ? AND frames_fts MATCH ?)")
+            params += [mission_id, f"objects_text : ({' AND '.join(_fts_any([t]) for t in object_terms)})"]
+        where_sql = " AND ".join(clauses)
+        terms = content_terms(query)
+
         with self._connect() as conn:
-            clauses = ["fe.mission_id = ?"]
-            params: list[object] = [mission_id]
-            if zone_filter.strip():
-                clauses.append("LOWER(fe.zone) = LOWER(?)")
-                params.append(zone_filter.strip())
-            if start_sec is not None:
-                clauses.append("fe.timestamp_sec >= ?")
-                params.append(start_sec)
-            if end_sec is not None:
-                clauses.append("fe.timestamp_sec <= ?")
-                params.append(end_sec)
-            if obj_filter.strip():
-                clauses.append("LOWER(fe.objects_json) LIKE ?")
-                params.append(f"%{obj_filter.strip().lower()}%")
-
-            where_sql = " AND ".join(clauses)
-            base_rows = conn.execute(
-                f"SELECT fe.* FROM frame_events fe WHERE {where_sql} ORDER BY fe.frame_index ASC, fe.id ASC",
-                params,
-            ).fetchall()
-
-            if not base_rows:
-                return []
-
-            combined_q = " ".join(p for p in [query.strip(), obj_filter.strip()] if p).strip()
-            if not combined_q:
-                return [self._row_to_frame(r) for r in base_rows[:limit]]
-
-            allowed_ids = {int(r["id"]): r for r in base_rows}
-
-            # 1. FTS5 BM25 ranking
-            fts_ranks: dict[int, int] = {}
-            fts_expr = _sanitize_fts_query(combined_q)
-            if fts_expr:
-                fts_rows = conn.execute(
-                    """
-                    SELECT frame_id, bm25(frames_fts) AS rank_score
-                    FROM frames_fts
-                    WHERE mission_id = ? AND frames_fts MATCH ?
-                    ORDER BY rank_score ASC
-                    """,
-                    (mission_id, fts_expr),
+            conn.create_function("clock_in_window", 3, clock_in_window)
+            if not terms:
+                rows = conn.execute(
+                    f"SELECT fe.* FROM frame_events fe WHERE {where_sql} ORDER BY fe.frame_index, fe.id LIMIT ?",
+                    [*params, limit],
                 ).fetchall()
-                rank_idx = 0
-                for fr in fts_rows:
-                    fid = int(fr["frame_id"])
-                    if fid in allowed_ids:
-                        rank_idx += 1
-                        fts_ranks[fid] = rank_idx
-
-            if mode == "fts":
-                ordered_ids = sorted(fts_ranks.keys(), key=lambda fid: fts_ranks[fid])
-                return [
-                    self._row_to_frame(allowed_ids[fid], score=round(1.0 / fts_ranks[fid], 4))
-                    for fid in ordered_ids[:limit]
-                ]
-
-            # 2. Vector cosine ranking
-            q_vec = compute_text_embedding(combined_q)
-            emb_rows = conn.execute(
-                "SELECT frame_id, vector FROM frame_embeddings WHERE mission_id = ?",
-                (mission_id,),
-            ).fetchall()
-            sim_scores: list[tuple[int, float]] = []
-            for er in emb_rows:
-                fid = int(er["frame_id"])
-                if fid not in allowed_ids:
-                    continue
-                vec = np.frombuffer(er["vector"], dtype=np.float32)
-                sim = float(np.dot(q_vec, vec))
-                sim_scores.append((fid, sim))
-            sim_scores.sort(key=lambda x: x[1], reverse=True)
-            vec_ranks = {fid: i + 1 for i, (fid, _) in enumerate(sim_scores)}
-            sim_map = dict(sim_scores)
+                return [self._row_to_frame(row) for row in rows]
 
             if mode == "semantic":
-                return [
-                    self._row_to_frame(allowed_ids[fid], score=round(sim_map[fid], 4))
-                    for fid, sim in sim_scores[:limit]
-                    if sim > 0.05
-                ]
+                rows = conn.execute(f"SELECT fe.* FROM frame_events fe WHERE {where_sql}", params).fetchall()
+            else:
+                # Objects must be in the frame itself: "car" must not match the zone "car park" or "no cars".
+                required = " AND ".join(f"objects_text : ({_fts_any(group)})" for group in required_groups(terms)) or _fts_any(terms)
+                rows = conn.execute(
+                    f"""SELECT fe.* FROM frame_events fe JOIN frames_fts ON frames_fts.frame_id = fe.id
+                        WHERE {where_sql} AND frames_fts MATCH ?
+                        ORDER BY bm25(frames_fts), fe.id""",
+                    [*params, f"({required}) AND {_fts_any(terms)}" if len(terms) > 1 else required],
+                ).fetchall()
+            if mode == "fts":
+                return [self._row_to_frame(row, score=round(1 / (rank + 1), 4)) for rank, row in enumerate(rows[:limit])]
 
-            # 3. Hybrid Reciprocal Rank Fusion (RRF)
-            rrf_scores: dict[int, float] = {}
-            for fid in allowed_ids:
-                score = 0.0
-                if fid in fts_ranks:
-                    score += 1.5 / (20 + fts_ranks[fid])
-                if fid in vec_ranks and sim_map.get(fid, 0.0) > 0.08:
-                    score += 1.0 / (20 + vec_ranks[fid])
-                if score > 0.0:
-                    rrf_scores[fid] = round(score, 5)
-
-            ordered = sorted(rrf_scores.keys(), key=lambda fid: rrf_scores[fid], reverse=True)
-            return [
-                self._row_to_frame(allowed_ids[fid], score=rrf_scores[fid])
-                for fid in ordered[:limit]
-            ]
+            # Text similarity re-orders matches (hybrid) or finds close wording (semantic).
+            by_id = {int(row["id"]): row for row in rows}
+            q_vec = compute_text_embedding(" ".join(terms))
+            similarity = {
+                int(row["frame_id"]): float(np.dot(q_vec, np.frombuffer(row["vector"], dtype=np.float32)))
+                for row in conn.execute("SELECT frame_id, vector FROM frame_embeddings WHERE mission_id = ?", (mission_id,))
+                if int(row["frame_id"]) in by_id
+            }
+        ordered = sorted(similarity, key=lambda fid: (-similarity[fid], fid))
+        if mode == "semantic":
+            return [self._row_to_frame(by_id[fid], score=round(similarity[fid], 4)) for fid in ordered[:limit] if similarity[fid] >= 0.15]
+        text_rank = {fid: rank for rank, fid in enumerate(by_id, 1)}
+        vector_rank = {fid: rank for rank, fid in enumerate(ordered, 1)}
+        fused = {fid: round(1.5 / (20 + text_rank[fid]) + 1 / (20 + vector_rank[fid]), 5) for fid in by_id}
+        best = sorted(fused, key=lambda fid: (-fused[fid], fid))
+        return [self._row_to_frame(by_id[fid], score=fused[fid]) for fid in best[:limit]]
 
     def delete_mission(self, mission_id: str) -> bool:
         with self._connect() as conn:

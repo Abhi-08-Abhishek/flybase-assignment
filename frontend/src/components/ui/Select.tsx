@@ -83,7 +83,7 @@ export function Select({
     };
   }, [open]);
 
-  const sizeCls = size === "sm" ? "h-8 px-2.5 text-[12px]" : "h-9 px-3 text-[12.5px]";
+  const sizeCls = size === "sm" ? "h-8 px-2.5 text-[12px]" : "h-9 px-3 text-[13px]";
 
   return (
     <>
@@ -151,7 +151,7 @@ export function Select({
                 );
               })}
               {filtered.length === 0 && (
-                <div className="px-3 py-2 text-[11.5px] text-slate-400">No matches</div>
+                <div className="px-3 py-2 text-[12px] text-slate-400">No matches</div>
               )}
             </div>
           </div>,

@@ -1,0 +1,50 @@
+[
+ {
+  "timestamp_sec": 0,
+  "clock_time": "17:40:00",
+  "zone": "car_park",
+  "altitude_m": 14,
+  "battery_pct": 23,
+  "drone_mode": "HOVER_SIMULATED"
+ },
+ {
+  "timestamp_sec": 10,
+  "clock_time": "17:40:10",
+  "zone": "car_park",
+  "altitude_m": 14,
+  "battery_pct": 22,
+  "drone_mode": "HOVER_SIMULATED"
+ },
+ {
+  "timestamp_sec": 20,
+  "clock_time": "17:40:20",
+  "zone": "car_park",
+  "altitude_m": 14,
+  "battery_pct": 21,
+  "drone_mode": "HOVER_SIMULATED"
+ },
+ {
+  "timestamp_sec": 30,
+  "clock_time": "17:40:30",
+  "zone": "car_park",
+  "altitude_m": 14,
+  "battery_pct": 20,
+  "drone_mode": "HOVER_SIMULATED"
+ },
+ {
+  "timestamp_sec": 40,
+  "clock_time": "17:40:40",
+  "zone": "car_park",
+  "altitude_m": 14,
+  "battery_pct": 19,
+  "drone_mode": "HOVER_SIMULATED"
+ },
+ {
+  "timestamp_sec": 50,
+  "clock_time": "17:40:50",
+  "zone": "car_park",
+  "altitude_m": 14,
+  "battery_pct": 18,
+  "drone_mode": "HOVER_SIMULATED"
+ }
+]

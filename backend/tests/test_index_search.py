@@ -1,6 +1,7 @@
 from pathlib import Path
 from app.index.store import SecurityIndexStore
-from app.pipeline.runner import generate_mission_summary, run_packets_through_pipeline
+from app.pipeline.briefing import factual_summary
+from app.pipeline.runner import run_packets_through_pipeline
 from app.schemas import FramePacket, MissionInfo, TelemetryPacket
 
 
@@ -28,7 +29,7 @@ def test_index_query_by_object_and_time(tmp_path: Path):
             id="m1",
             title="Test Mission",
             source_type="simulator",
-            one_line_summary=generate_mission_summary("Test Mission", frames, entities, alerts, use_llm=False),
+            one_line_summary=factual_summary("Test Mission", frames, entities, alerts),
             total_frames=2,
             keyframes_analyzed=2,
             created_at="2026-12-14T00:00:00Z",

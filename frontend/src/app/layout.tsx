@@ -3,7 +3,7 @@ import "./globals.css";
 import { FeedbackProvider } from "@/components/ui/FeedbackProvider";
 
 export const metadata: Metadata = {
-  title: "FlytBase Drone Security Analyst",
+  title: "Drone Security Analyst",
   description: "Agentic AI prototype for autonomous drone patrol vision, telemetry reasoning, hybrid frame indexing, and grounded Q&A.",
 };
 
