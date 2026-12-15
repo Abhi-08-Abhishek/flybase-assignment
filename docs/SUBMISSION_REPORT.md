@@ -22,10 +22,12 @@ A guard cannot watch hours of patrol video. This agent watches it, writes down w
 2. **Burst analysis.** Gemini gets 6 frames in one call, with a list of objects already seen. It can then say "this is still vehicle V1" instead of inventing a new car.
 3. **Object memory.** Plain code checks the AI's claim. If the AI says a blue car is the known white car, the code rejects it. Memory counts visits, people at once, and how long a person stays.
 4. **Alert rules.** The AI reports what it sees, such as a fire or a person. Fixed rules then decide the alert. For loitering, the AI's word is not enough: the person must really stay 30 seconds. The AI can also reword the suggested action.
-5. **Evidence store.** PostgreSQL (B-tree + GIN full-text) and Pinecone (`gemini-embedding-001`, 768-dim cosine) save results after each burst, while MP4/JPEG files live under `MISSIONS_DIR`, so logs and alerts appear while the video is still being processed.
-6. **Questions.** Gemini picks read-only tools backed by hybrid PostgreSQL (`GIN`) + Pinecone (`gemini-embedding-001`, `768`-dim) search and answers with `[Frame #id]` citations; any frame link not returned by the tools is stripped.
+5. **Evidence store.** PostgreSQL (B-tree + GIN full-text) and Pinecone (`llama-text-embed-v2`, 768-dim cosine) save results after each burst, while MP4/JPEG files live under `MISSIONS_DIR`, so logs and alerts appear while the video is still being processed. PostgreSQL is saved first. If Pinecone fails, the frames are kept and their vectors are sent later.
+6. **Questions.** Gemini picks read-only tools backed by hybrid PostgreSQL (`GIN`) + Pinecone (`llama-text-embed-v2`, 768-dim) search and answers with `[Frame #id]` citations; any frame link not returned by the tools is stripped.
 
-If the AI fails, a frame is marked "unavailable". It is never marked "clear". Typed text that the app does not understand is logged as "Unrecognised observation". Without live Gemini quota, the typed-event simulator, PostgreSQL FTS search, and deterministic grounded fallback Q&A still work.
+If the AI fails, a frame is marked "unavailable". It is never marked "clear". Typed text that the app does not understand is logged as "Unrecognised observation". If Gemini is busy, the app waits and tries again, for up to two minutes of waiting per video on top of the client's own retries. If the AI analyses no frame at all, the patrol is marked as failed, with the reason and a **Try again** button that uses the stored video. If a question cannot be answered, the app says so and offers **Try again**. It never shows a made-up or prepared answer. Saved patrols, typed events and search still work without the AI.
+
+The app starts empty: every patrol is started by a user, with their own video or the default car park video. Both are analysed live. Battery, altitude and GPS stay empty when nobody gives them, and then raise no alert.
 
 ### Alerts
 
@@ -38,7 +40,8 @@ If the AI fails, a frame is marked "unavailable". It is never marked "clear". Ty
 
 | Choice | Reason | What I gave up |
 | --- | --- | --- |
-| Gemini Flash-Lite + `gemini-embedding-001` (`768`-d), not CLIP/BLIP | Reads 6 ordered images per call, returns structured JSON, embeds bursts in one batch, and runs tool-calling Q&A | Needs API connectivity and quota; CLIP/BLIP were not benchmarked |
+| Gemini Flash-Lite, not CLIP/BLIP | Reads 6 ordered images per call, returns structured JSON, and runs tool-calling Q&A | Needs API connectivity and quota; CLIP/BLIP were not benchmarked |
+| Pinecone `llama-text-embed-v2`, not `gemini-embedding-001` | With the Gemini model every frame scored 0.53 or more, even for "zebra", so the 0.15 cut-off removed nothing. With this model and a 0.17 cut-off, 16 of 16 real queries found a frame, and nonsense queries showed a frame in 4 of 20 checks. Search also no longer uses up the Gemini limit. | The cut-off was chosen on these same queries and two samples, so it may need tuning |
 | Six frames per call | Fewer calls, and the model sees movement | One failed call affects 6 frames |
 | Rules for alerts | Same input, same alert. Easy to test and explain | New alert types need code |
 | Postgres + Pinecone + Disk media | ACID relational + GIN full-text in Postgres, managed ANN cosine search in Pinecone, MP4/JPEGs on disk | Media files still stay per-node unless moved to S3/object storage |
@@ -111,12 +114,12 @@ The free limit of 15 calls a minute covers about 3 such drones at most. A daily 
 - **Processing:** replace the two in-process workers with a queue and separate workers.
 - **Storage:** move MP4/JPEG media from local `MISSIONS_DIR` to object storage (S3/R2/GCS); metadata and vectors already run on PostgreSQL + Pinecone.
 - **Cost:** run a small detector on the drone or dock, and send only interesting bursts to the AI.
-- **Access:** add login and separate customers. The demo has neither.
+- **Access:** add login and separate customers. The app has neither.
 
 ## 6. Limits
 
 - The two clips are fixed cameras, not drone footage. Moving-camera video is not tested.
-- Clock, GPS and battery are simulated. The app is not connected to a drone.
+- The app is not connected to a drone. The user gives the zone and time, and can add battery, altitude and GPS. The property map is an example plan.
 - Typed events use a fixed word list. Unknown words are shown as "Unrecognised", without an alert.
 - People are counted, not identified. Two people who swap places look the same.
 - Two similar cars that appear within 30 seconds can be counted as one. This happened with two white cars in a test upload.

@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
 
 import app.config as config
-from app.demo import ensure_demo_mission
+import app.llm as llm
+from tests.text_patrol import save_patrol
+from app.index import VectorsUnavailable
 from app.index.postgres_store import PostgresIndexStore
 
 
@@ -24,17 +28,25 @@ def _fake_vec(text: str, dim: int = 768) -> list[float]:
     return (vec / norm).tolist() if norm > 0 else vec.tolist()
 
 
-def _fake_embed(texts: list[str], _task_type: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
-    return [_fake_vec(t) for t in texts]
-
-
 class _TestVectorDouble:
-    """In-memory vector index used strictly in tests when Gemini/Pinecone network spend is disabled."""
+    """In-memory Pinecone for tests. Set `down` to act like an outage."""
+
+    embed_model = "fake-model"
 
     def __init__(self) -> None:
+        self.down = False
         self._by_mission: dict[str, list[dict[str, Any]]] = {}
 
+    def _check(self) -> None:
+        if self.down:
+            raise VectorsUnavailable("Pinecone is down")
+
+    def embed(self, texts: list[str], kind: str) -> list[list[float]]:
+        self._check()
+        return [_fake_vec(t) for t in texts]
+
     def upsert_frames(self, mission_id: str, items: list[dict[str, Any]]) -> None:
+        self._check()
         bucket = {it["id"]: it for it in self._by_mission.get(mission_id, [])}
         for it in items:
             bucket[it["id"]] = it
@@ -47,6 +59,7 @@ class _TestVectorDouble:
         top_k: int,
         metadata_filter: dict[str, Any] | None = None,
     ) -> dict[int, float]:
+        self._check()
         q = np.asarray(vector, dtype=np.float32)
         scored: list[tuple[int, float]] = []
         for item in self._by_mission.get(mission_id, []):
@@ -59,10 +72,12 @@ class _TestVectorDouble:
         return dict(scored[:top_k])
 
     def delete_mission(self, mission_id: str) -> None:
+        self._check()
         self._by_mission.pop(mission_id, None)
 
     def clear(self) -> None:
         self._by_mission.clear()
+        self.down = False
 
 
 def _match_filter(meta: dict[str, Any], flt: dict[str, Any]) -> bool:
@@ -92,7 +107,7 @@ def _pg_session_store():
     if not db_url:
         raise RuntimeError("DATABASE_URL is required to run backend tests.")
     vectors = _TestVectorDouble()
-    store = PostgresIndexStore(db_url, vectors=vectors, schema="test_suite", embed_fn=_fake_embed)
+    store = PostgresIndexStore(db_url, vectors=vectors, schema="test_suite")
     store._ensure_ready()
     original_close = store.close
     store.close = lambda: None  # keep session pool warm across TestClient lifespans
@@ -115,6 +130,21 @@ def no_live_ai(monkeypatch):
 
 
 @pytest.fixture
+def fake_ai(monkeypatch, no_live_ai):
+    """Stands in for Gemini: it sees an empty scene in every frame."""
+    def generate(contents, _config):
+        if isinstance(contents, str):  # The briefing at the end of a patrol.
+            return SimpleNamespace(text=json.dumps({"summary": "The patrol saw an empty scene.", "recommendations": []}))
+        numbers = [int(part.split()[1].rstrip(":")) for part in contents[1:] if isinstance(part, str)]
+        return SimpleNamespace(text=json.dumps({"frames": [
+            {"frame_number": n, "caption": "An empty scene.", "objects": [], "activity": "clear_patrol", "person_behavior": "none", "hazards": []} for n in numbers
+        ]}))
+    monkeypatch.setattr(config.settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(llm, "get_client", lambda: object() if config.settings.gemini_api_key else None)
+    monkeypatch.setattr(llm, "generate", generate)
+
+
+@pytest.fixture
 def demo_store(pg_store: PostgresIndexStore) -> PostgresIndexStore:
-    ensure_demo_mission(pg_store)
+    save_patrol(pg_store)
     return pg_store

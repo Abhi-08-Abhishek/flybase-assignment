@@ -2,32 +2,36 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import shutil
 import threading
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncGenerator
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import jobs
-from .agent.qa import answer_mission_question
-from .config import settings
-from .demo import ensure_demo_missions
-from .index import IndexStore, create_store, storage_mode
+from .agent.qa import AnswerUnavailable, answer_mission_question
+from .config import BACKEND_ROOT, settings
+from .index import IndexStore, VectorsUnavailable, create_store
 from .pipeline.alerts import build_alerts_for_frame
 from .pipeline.analyzer import parse_text_heuristically
 from .pipeline.briefing import factual_summary
 from .pipeline.runner import to_indexed_frame
 from .pipeline.sampler import sample_video_keyframes
 from .pipeline.tracker import TemporalEntityTracker
+from .rules import describe_rules
 from .schemas import (
     ClockTime,
     ExperimentsPayload,
     FramePacket,
+    IndexedFrame,
     InjectEventRequest,
     InjectEventResponse,
     MissionDetail,
@@ -42,19 +46,41 @@ from .site import ZONES, Zone
 from .time_utils import clock_to_seconds
 
 
+logger = logging.getLogger(__name__)
 store: IndexStore = create_store()
 injection_lock = threading.Lock()
+retry_lock = threading.Lock()
 decode_lock = threading.Lock()  # Large videos need a lot of memory: decode one at a time.
+
+
+async def _send_missing_vectors() -> None:
+    """Send frames that Pinecone missed, for example during an outage. Runs at startup and every five minutes."""
+    while True:
+        try:
+            if sent := await asyncio.to_thread(store.sync_pending_vectors):
+                logger.info("Sent %d missing frame vector(s) to Pinecone", sent)
+        except Exception:
+            logger.exception("Sending missing vectors failed; trying again later")
+        await asyncio.sleep(300)
+
+
+def _remove_old_samples() -> None:
+    """Older versions stored sample patrols. The app now shows only what users add."""
+    for mission in store.list_missions():
+        if mission.id.startswith("demo_"):
+            delete_mission(mission.id)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings.resolved_missions_dir.mkdir(parents=True, exist_ok=True)
     await asyncio.to_thread(store.fail_interrupted)
-    await asyncio.to_thread(ensure_demo_missions, store)
+    await asyncio.to_thread(_remove_old_samples)
+    sender = asyncio.create_task(_send_missing_vectors())
     try:
         yield
     finally:
+        sender.cancel()
         store.close()
 
 
@@ -64,6 +90,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+class _CompressText(GZipMiddleware):
+    """Compress pages and JSON. Videos and images are already compressed, and videos need byte ranges."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/media/"):
+            await self.app(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
+
+
+app.add_middleware(_CompressText, minimum_size=1000, compresslevel=6)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -97,9 +134,10 @@ def health() -> dict[str, object]:
         "status": "ok",
         "vlm_configured": bool(settings.gemini_api_key.strip()),
         "vlm_model": settings.gemini_vlm_model,
-        "embed_model": settings.gemini_embed_model,
+        "embed_model": settings.pinecone_embed_model,
         "missions_count": len(store.list_missions()),
-        "storage_mode": storage_mode(),
+        "storage_mode": "postgres+pinecone",
+        "frames_waiting_for_vectors": store.count_pending_vectors(),
         "media_ephemeral": str(settings.resolved_missions_dir).startswith("/tmp/"),
         "max_upload_mb": settings.max_upload_mb,
         "max_video_seconds": settings.max_video_seconds,
@@ -111,21 +149,41 @@ def site() -> list[Zone]:
     return list(ZONES.values())
 
 
+@app.get("/api/rules")
+def alert_rules() -> list[dict[str, str]]:
+    return describe_rules()
+
+
 @app.get("/api/missions", response_model=list[MissionInfo])
 def list_missions() -> list[MissionInfo]:
     return store.list_missions()
 
 
+def _without_lost_media(mission_id: str, frames: list[IndexedFrame]) -> list[IndexedFrame]:
+    """The database outlives files on a server with temporary storage: do not link to images that are gone."""
+    if (settings.resolved_missions_dir / mission_id).is_dir():
+        return frames
+    return [f.model_copy(update={"image_url": None}) for f in frames]
+
+
+def _load_mission(mission_id: str) -> MissionDetail | None:
+    detail = store.get_mission_detail(mission_id)
+    if detail and detail.mission.video_url and not (settings.resolved_missions_dir / mission_id).is_dir():
+        detail.mission.video_url = None
+        detail.frames = _without_lost_media(mission_id, detail.frames)
+    return detail
+
+
 @app.get("/api/missions/{mission_id}", response_model=MissionDetail)
 def get_mission(mission_id: str) -> MissionDetail:
-    detail = store.get_mission_detail(mission_id)
+    detail = _load_mission(mission_id)
     if detail is None:
         raise HTTPException(status_code=404, detail="Mission not found")
     return detail
 
 
 @app.post("/api/missions/simulator", response_model=MissionDetail)
-def create_simulator_mission(title: str = Query("My simulated patrol", min_length=1, max_length=200)) -> MissionDetail:
+def create_simulator_mission(title: str = Query("My typed events", min_length=1, max_length=200)) -> MissionDetail:
     mission_id = f"sim_{uuid.uuid4().hex[:8]}"
     return store.save_mission(
         mission=MissionInfo(
@@ -153,20 +211,117 @@ def _make_room_for_upload() -> None:
 
 @app.delete("/api/missions/{mission_id}")
 def delete_mission(mission_id: str) -> dict[str, str]:
-    if mission_id.startswith("demo_"):
-        raise HTTPException(status_code=403, detail="The sample mission is read-only.")
     if not store.delete_mission(mission_id):
         raise HTTPException(status_code=404, detail="Mission not found")
     shutil.rmtree(settings.resolved_missions_dir / mission_id, ignore_errors=True)
     return {"status": "deleted", "mission_id": mission_id}
 
 
+def _finished_mission(mission_id: str) -> tuple[MissionDetail, TemporalEntityTracker]:
+    detail = get_mission(mission_id)
+    if detail.mission.status == "processing":
+        raise HTTPException(status_code=409, detail="Wait until the video analysis has finished.")
+    return detail, TemporalEntityTracker.from_snapshot(mission_id, store.get_tracker_snapshot(mission_id) or {})
+
+
+@app.delete("/api/missions/{mission_id}/alerts/{alert_id}", response_model=MissionDetail)
+def remove_alert(mission_id: str, alert_id: int) -> MissionDetail:
+    """Remove an alert the operator does not need. The log stays."""
+    with injection_lock:
+        detail, tracker = _finished_mission(mission_id)
+        alert = next((a for a in detail.alerts if a.id == alert_id), None)
+        if alert is None:
+            raise HTTPException(status_code=404, detail="This alert was already removed.")
+        tracker.forget_alert(alert)
+        left = [a for a in detail.alerts if a.id != alert_id]
+        store.remove_alert(mission_id, alert_id, tracker.snapshot(), factual_summary(detail.mission.title, detail.frames, detail.entities, left))
+        return get_mission(mission_id)
+
+
+@app.delete("/api/missions/{mission_id}/objects/{ref}", response_model=MissionDetail)
+def remove_object(mission_id: str, ref: str) -> MissionDetail:
+    """Remove a wrong object from the list, the frames and the memory. The log and its alerts stay."""
+    with injection_lock:
+        detail, tracker = _finished_mission(mission_id)
+        left = [e for e in detail.entities if e.ref != ref]
+        if len(left) == len(detail.entities):
+            raise HTTPException(status_code=404, detail="This object was already removed.")
+        tracker.forget_object(ref)
+        changed = [
+            f.model_copy(update={"objects": [o for o in f.objects if o.track_ref != ref]})
+            for f in detail.frames if any(o.track_ref == ref for o in f.objects)
+        ]
+        store.remove_object(mission_id, ref, changed, tracker.snapshot(), factual_summary(detail.mission.title, detail.frames, left, detail.alerts))
+        return get_mission(mission_id)
+
+
+DEFAULT_VIDEO = BACKEND_ROOT / "seed" / "car_park" / "patrol.mp4"
+VIDEO_FILE, TELEMETRY_FILE = "patrol.mp4", "telemetry.json"
+
+
+def _begin_analysis(mission_id: str, title: str, telemetry: list[TelemetryPacket], created_at: str) -> MissionDetail:
+    """Choose the frames of the stored video and start the analysis in the reserved slot."""
+    mdir = settings.resolved_missions_dir / mission_id
+    with decode_lock:
+        packets, stats = sample_video_keyframes(
+            video_path=mdir / VIDEO_FILE,
+            mission_id=mission_id,
+            telemetry_series=telemetry,
+            frames_out_dir=mdir / "frames",
+            motion_threshold=settings.motion_threshold,
+            heartbeat_sec=settings.heartbeat_sec,
+            max_seconds=settings.max_video_seconds,
+            min_gap_sec=settings.min_keyframe_gap_sec,
+        )
+    if not packets:
+        raise ValueError("Uploaded video yielded 0 readable frames")
+    detail = store.save_mission(
+        MissionInfo(
+            id=mission_id, title=title, source_type="video", one_line_summary="Analysis in progress.",
+            video_url=f"/media/missions/{mission_id}/{VIDEO_FILE}", created_at=created_at,
+            status="processing", expected_frames=stats.total_frames,
+        ), [], [], [],
+    )
+    jobs.start(store, mission_id, title, packets, mdir)
+    return detail
+
+
+def _require_ai_and_slot() -> None:
+    if not settings.gemini_api_key.strip():
+        raise HTTPException(status_code=503, detail="AI vision is not set up on this server, so videos cannot be analysed.")
+    if not jobs.reserve():
+        raise HTTPException(status_code=429, detail="Two videos are already being analysed. Please try again in a minute.")
+
+
+@app.post("/api/missions/{mission_id}/retry", response_model=MissionDetail, status_code=202)
+def retry_mission(mission_id: str) -> MissionDetail:
+    """Analyse the stored video of a failed patrol again. The new results replace the old ones."""
+    with retry_lock:
+        mission = get_mission(mission_id).mission
+        if mission.status != "failed":
+            raise HTTPException(status_code=409, detail="Only a failed patrol can be analysed again.")
+        mdir = settings.resolved_missions_dir / mission_id
+        if not (mdir / VIDEO_FILE).is_file() or not (mdir / TELEMETRY_FILE).is_file():
+            raise HTTPException(status_code=409, detail="This patrol cannot start again because its files are missing. Please upload the video again.")
+        telemetry = [TelemetryPacket.model_validate(t) for t in json.loads((mdir / TELEMETRY_FILE).read_text(encoding="utf-8"))]
+        _require_ai_and_slot()
+        try:
+            return _begin_analysis(mission_id, mission.title, telemetry, mission.created_at)
+        except Exception:
+            jobs.release()
+            raise
+
+
 @app.post("/api/missions/upload", response_model=MissionDetail, status_code=202)
 def upload_mission(
-    video: UploadFile = File(...),
-    title: str = Form("Uploaded Drone Patrol", min_length=1, max_length=200),
+    video: UploadFile | None = File(None),
+    title: str = Form(..., min_length=1, max_length=200),
     telemetry_json: str = Form("", max_length=1000000),
+    use_default_video: bool = Form(False),
 ) -> MissionDetail:
+    """Analyse the user's video, or the default car park video when they ask for it."""
+    if video is None and not use_default_video:
+        raise HTTPException(status_code=400, detail="Please choose a video file.")
     mission_id = f"upload_{uuid.uuid4().hex[:8]}"
     mdir = settings.resolved_missions_dir / mission_id
     telemetry_series: list[TelemetryPacket] = []
@@ -178,42 +333,24 @@ def upload_mission(
             telemetry_series = [TelemetryPacket.model_validate(item) for item in raw_list]
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Invalid telemetry JSON: {exc}") from exc
-    if not jobs.reserve():
-        raise HTTPException(status_code=429, detail="Two videos are already being analysed. Please try again in a minute.")
-    video_path = mdir / "patrol.mp4"
+    if not telemetry_series:
+        raise HTTPException(status_code=400, detail="Please choose the zone and the start time of the video.")
+    _require_ai_and_slot()
+    video_path = mdir / VIDEO_FILE
     try:
         _make_room_for_upload()
         mdir.mkdir(parents=True, exist_ok=True)
         # FastAPI runs this synchronous endpoint in its worker pool; never block the event loop.
         size = 0
-        with video_path.open("wb") as output:
-            while chunk := video.file.read(1024 * 1024):
+        with (video.file if video else DEFAULT_VIDEO.open("rb")) as source, video_path.open("wb") as output:
+            while chunk := source.read(1024 * 1024):
                 size += len(chunk)
                 if size > settings.max_upload_mb * 1024 * 1024:
                     raise HTTPException(status_code=413, detail=f"Video must be at most {settings.max_upload_mb} MB.")
                 output.write(chunk)
-        with decode_lock:
-            packets, stats = sample_video_keyframes(
-                video_path=video_path,
-                mission_id=mission_id,
-                telemetry_series=telemetry_series,
-                frames_out_dir=mdir / "frames",
-                motion_threshold=settings.motion_threshold,
-                heartbeat_sec=settings.heartbeat_sec,
-                max_seconds=settings.max_video_seconds,
-                min_gap_sec=settings.min_keyframe_gap_sec,
-            )
-        if not packets:
-            raise ValueError("Uploaded video yielded 0 readable frames")
-        detail = store.save_mission(
-            MissionInfo(
-                id=mission_id, title=title, source_type="video", one_line_summary="Analysis in progress.",
-                video_url=f"/media/missions/{mission_id}/patrol.mp4", created_at=store.now_iso(),
-                status="processing", expected_frames=stats.total_frames,
-            ), [], [], [],
-        )
-        jobs.start(store, mission_id, title, packets, mdir)
-        return detail
+        # Kept beside the video, so a failed analysis can start again without a new upload.
+        (mdir / TELEMETRY_FILE).write_text(json.dumps([t.model_dump() for t in telemetry_series]), encoding="utf-8")
+        return _begin_analysis(mission_id, title, telemetry_series, store.now_iso())
     except Exception as exc:
         jobs.release()
         # The target is a generated child of the configured mission directory.
@@ -222,8 +359,6 @@ def upload_mission(
         if isinstance(exc, ValueError):
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         raise
-    finally:
-        video.file.close()
 
 
 @app.post("/api/missions/{mission_id}/inject", response_model=InjectEventResponse)
@@ -234,8 +369,6 @@ def inject_event(mission_id: str, req: InjectEventRequest) -> InjectEventRespons
 
 
 def _inject_event(mission_id: str, req: InjectEventRequest) -> InjectEventResponse:
-    if mission_id.startswith("demo_"):
-        raise HTTPException(status_code=403, detail="The sample mission is read-only; start a simulator session to inject events.")
     detail = store.get_mission_detail(mission_id)
     if detail is None:
         raise HTTPException(status_code=404, detail="Mission not found")
@@ -255,14 +388,12 @@ def _inject_event(mission_id: str, req: InjectEventRequest) -> InjectEventRespon
         zone=req.zone,
         altitude_m=req.altitude_m,
         battery_pct=req.battery_pct,
-        drone_mode=req.drone_mode,
     )
     packet = FramePacket(
         frame_index=next_index,
         mission_id=mission_id,
         telemetry=telemetry,
         raw_text=req.frame_description,
-        motion_score=0.32,
         is_keyframe=True,
     )
     analysis = parse_text_heuristically(packet)
@@ -304,7 +435,7 @@ def _inject_event(mission_id: str, req: InjectEventRequest) -> InjectEventRespon
 
 @app.get("/api/missions/{mission_id}/stream")
 async def stream_mission(mission_id: str, delay_ms: int = Query(220, ge=0, le=2000)) -> StreamingResponse:
-    detail = store.get_mission_detail(mission_id)
+    detail = _load_mission(mission_id)
     if detail is None:
         raise HTTPException(status_code=404, detail="Mission not found")
 
@@ -352,17 +483,21 @@ def search_mission(
     if from_clock or to_clock:
         last = to_clock or "23:59:59"
         window = (from_clock or "00:00", f"{last}:59" if len(last) == 5 else last)
-    results = store.search_frames(
-        mission_id=mission_id,
-        query=q,
-        obj_filter=object_tag,
-        zone_filter=zone,
-        start_sec=start_sec,
-        end_sec=end_sec,
-        mode=mode,
-        limit=limit,
-        clock_window=window,
-    )
+    try:
+        results = store.search_frames(
+            mission_id=mission_id,
+            query=q,
+            obj_filter=object_tag,
+            zone_filter=zone,
+            start_sec=start_sec,
+            end_sec=end_sec,
+            mode=mode,
+            limit=limit,
+            clock_window=window,
+        )
+    except VectorsUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Similar wording search is not available right now. Please use Best match.") from exc
+    results = _without_lost_media(mission_id, results)
     return SearchResponse(query=q or object_tag, mode=mode, total=len(results), results=results)
 
 
@@ -370,12 +505,10 @@ def search_mission(
 def ask_qa(mission_id: str, req: QARequest) -> QAResponse:
     if not store.has_mission(mission_id):
         raise HTTPException(status_code=404, detail="Mission not found")
-    return answer_mission_question(
-        store=store,
-        mission_id=mission_id,
-        question=req.question,
-        history=req.history,
-    )
+    try:
+        return answer_mission_question(store, mission_id, req.question, req.history)
+    except AnswerUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.get("/api/experiments", response_model=ExperimentsPayload)
@@ -392,6 +525,8 @@ class _Pages(StaticFiles):
         response = super().file_response(full_path, *args, **kwargs)
         if str(full_path).endswith(".html"):
             response.headers["Cache-Control"] = "no-cache"
+        elif "static" in Path(full_path).parts and "_next" in Path(full_path).parts:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
 

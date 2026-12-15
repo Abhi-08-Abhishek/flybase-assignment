@@ -1,6 +1,6 @@
 # Render Blueprint: Docker web service with PostgreSQL + Pinecone Vector DB.
 # Secrets (GEMINI_API_KEY, DATABASE_URL, PINECONE_API_KEY) are set in the Render dashboard.
-# Note: Free web services still use /tmp/drone/missions for MP4/JPEG files (cleared on sleep/redeploy; built-in samples auto-restore).
+# Note: Free web services still use /tmp/drone/missions for MP4/JPEG files (cleared on sleep/redeploy).
 services:
   - type: web
     name: drone-security-analyst
@@ -12,10 +12,6 @@ services:
         sync: false
       - key: GEMINI_VLM_MODEL
         value: gemini-3.5-flash-lite
-      - key: GEMINI_EMBED_MODEL
-        value: gemini-embedding-001
-      - key: EMBED_DIM
-        value: "768"
       - key: GEMINI_RPM
         value: "15"
       - key: GEMINI_DAILY_CALLS
@@ -24,10 +20,16 @@ services:
         value: "10"
       - key: DATABASE_URL
         sync: false
+      - key: DATABASE_SCHEMA
+        value: drone # Keeps this app apart from other apps and from local development in the same database.
       - key: PINECONE_API_KEY
         sync: false
       - key: PINECONE_INDEX_NAME
         value: flytbase-drone-frames
+      - key: PINECONE_EMBED_MODEL
+        value: llama-text-embed-v2
+      - key: EMBED_DIM
+        value: "768"
       - key: PINECONE_CLOUD
         value: aws
       - key: PINECONE_REGION

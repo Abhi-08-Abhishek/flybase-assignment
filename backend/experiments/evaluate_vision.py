@@ -18,7 +18,7 @@ from app.config import BACKEND_ROOT, settings
 from app.pipeline.runner import iter_pipeline
 from app.pipeline.sampler import sample_video_keyframes
 from app.pipeline.tracker import TemporalEntityTracker
-from app.schemas import MissionDetail, MissionInfo, TelemetryPacket
+from app.schemas import TelemetryPacket
 from app.vocab import colors_clash, vehicle_type
 
 RESULTS_PATH = Path(__file__).with_name("vision_results.json")
@@ -108,17 +108,16 @@ def clip_packets(clip: str, frames_dir: Path, mission_id: str, **sampling):
     return sample_video_keyframes(CLIPS[clip]["path"], mission_id, telemetry, frames_dir, **options)
 
 
-def _run(clip: str, method: str, calls: list[dict]) -> tuple[dict, list, list, TemporalEntityTracker]:
+def _run(clip: str, method: str, calls: list[dict]) -> dict:
     _, burst_size, memory = METHODS[method]
-    tracker = (TemporalEntityTracker if memory else _ForgetfulTracker)(mission_id="demo_car_park_v1")
+    tracker = (TemporalEntityTracker if memory else _ForgetfulTracker)(mission_id="experiment")
     settings.burst_size = burst_size
     calls.clear()
     with tempfile.TemporaryDirectory() as folder:
         packets, stats = clip_packets(clip, Path(folder), tracker.mission_id)
-        frames, alerts = [], []
+        frames = []
         for block in iter_pipeline(tracker.mission_id, packets, tracker=tracker):
             frames += block.frames
-            alerts += block.alerts
     vehicles = [t for t in tracker.get_tracks() if t.category == "vehicle"]
     tokens_in, tokens_out = sum(c["input"] for c in calls), sum(c["output"] for c in calls)
     usd = (tokens_in * USD_PER_M_INPUT + tokens_out * USD_PER_M_OUTPUT) / 1e6
@@ -133,23 +132,7 @@ def _run(clip: str, method: str, calls: list[dict]) -> tuple[dict, list, list, T
             "frame_index": f.frame_index, "mode": f.analyzer_mode, "people": sum(o.count for o in f.objects if o.category == "person"),
             "vehicles": [o.label for o in f.objects if o.category == "vehicle" for _ in range(o.count)], "hazards": f.hazards, "log_line": f.log_line,
         } for f in frames],
-    }, frames, alerts, tracker
-
-
-def _save_seed(run: dict, frames: list, alerts: list, tracker: TemporalEntityTracker, day: str) -> None:
-    from app.pipeline.briefing import build_briefing
-    title = "Car park from above (real video, read-only)"
-    briefing = build_briefing(title, frames, tracker.get_tracks(), alerts)
-    for index, text in briefing.recommendations.items():
-        alerts[index].recommendation = text
-    mission = MissionInfo(
-        id=tracker.mission_id, title=title, source_type="video", one_line_summary=briefing.summary,
-        video_url=f"/media/missions/{tracker.mission_id}/patrol.mp4", total_frames=len(frames), keyframes_analyzed=run["keyframes"],
-        vlm_savings_pct=round(100 * (1 - run["keyframes"] / len(frames)), 1), created_at=f"{day}T00:00:00+00:00", is_demo=True,
-        status_detail=f"Analysed with {settings.gemini_vlm_model} on {day} in {run['calls']} AI calls. Clock, GPS and battery are simulated.",
-    )
-    detail = MissionDetail(mission=mission, frames=frames, alerts=alerts, entities=tracker.get_tracks())
-    (SEED_DIR / "mission.json").write_text(detail.model_dump_json(indent=1), encoding="utf-8")
+    }
 
 
 def main() -> int:
@@ -176,14 +159,9 @@ def main() -> int:
             print(f"Skipping {clip}: {info['path']} not found")
             continue
         for method in METHODS:
-            run, frames, alerts, tracker = _run(clip, method, calls)
+            run = _run(clip, method, calls)
             runs.append(run)
             print({k: v for k, v in run.items() if k != "frames"}, flush=True)
-            if clip == "car_park" and method == "burst_memory":
-                if run["keyframes_unavailable"]:
-                    print("Sample mission not updated: some frames were not analysed.")
-                else:
-                    _save_seed(run, frames, alerts, tracker, now.date().isoformat())
     RESULTS_PATH.write_text(json.dumps({
         "model": settings.gemini_vlm_model, "generated_at": now.isoformat(),
         "usd_per_m_input": USD_PER_M_INPUT, "usd_per_m_output": USD_PER_M_OUTPUT,

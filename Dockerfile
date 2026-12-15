@@ -4,7 +4,8 @@ WORKDIR /build/frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
-ENV NEXT_OUTPUT_EXPORT=1
+ARG NEXT_PUBLIC_API_URL=""
+ENV NEXT_OUTPUT_EXPORT=1 NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build
 
 # Stage 2: Python FastAPI + OpenCV + Static Next.js Workbench

@@ -1,4 +1,4 @@
-"""The fictional property being guarded: zone names and simulated positions."""
+"""The property plan: zone names and where the map draws them. These are not GPS positions of a drone."""
 from __future__ import annotations
 
 from pydantic import BaseModel

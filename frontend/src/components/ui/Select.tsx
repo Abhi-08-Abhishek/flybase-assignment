@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search, Trash2 } from "lucide-react";
 
 export interface SelectOption {
   value: string;
@@ -17,6 +17,8 @@ interface SelectProps {
   ariaLabel?: string;
   className?: string;
   size?: "sm" | "md";
+  /** Shows a delete icon on every row. */
+  onDelete?: (option: SelectOption) => void;
 }
 
 export function Select({
@@ -27,6 +29,7 @@ export function Select({
   ariaLabel,
   className = "",
   size = "sm",
+  onDelete,
 }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -82,7 +85,7 @@ export function Select({
     };
   }, [open]);
 
-  const sizeCls = size === "sm" ? "h-8 px-2.5 text-[12px]" : "h-9 px-3 text-[13px]";
+  const sizeCls = size === "sm" ? "h-9 px-3 text-[13px]" : "h-10 px-3 text-[14px]";
 
   return (
     <>
@@ -95,7 +98,7 @@ export function Select({
           setQuery("");
           setOpen((v) => !v);
         }}
-        className={`inline-flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white font-medium text-slate-800 shadow-2xs transition hover:border-slate-300 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 cursor-pointer ${sizeCls} ${className}`}
+        className={`inline-flex items-center justify-between gap-2 rounded-[10px] border border-slate-200 bg-white font-medium text-slate-800 transition-colors hover:border-slate-300 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 cursor-pointer ${sizeCls} ${className}`}
       >
         <span className="truncate">{active ? active.label : placeholder}</span>
         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -113,7 +116,7 @@ export function Select({
               top: coords.up ? undefined : coords.top,
               bottom: coords.up ? window.innerHeight - coords.top : undefined,
             }}
-            className="z-[130] overflow-hidden rounded-md border border-slate-200 bg-white shadow-xl"
+            className="z-[130] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_8px_24px_rgba(0,0,0,0.1)]"
           >
             {searchable && (
               <div className="flex items-center gap-1.5 border-b border-slate-100 px-2.5 py-1.5">
@@ -131,22 +134,35 @@ export function Select({
               {filtered.map((opt) => {
                 const selected = opt.value === value;
                 return (
+                  <div key={opt.value} className="flex items-center">
                   <button
-                    key={opt.value}
                     type="button"
                     onClick={() => {
                       onValueChange(opt.value);
                       setOpen(false);
                     }}
-                    className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[12px] transition cursor-pointer ${
+                    className={`flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left text-[13px] transition-colors cursor-pointer ${
                       selected
-                        ? "bg-blue-50/70 font-medium text-blue-700"
+                        ? "bg-blue-50 font-medium text-blue-700"
                         : "text-slate-700 hover:bg-slate-50"
                     }`}
                   >
                     <span className="truncate">{opt.label}</span>
                     {selected && <Check className="h-3.5 w-3.5 shrink-0 text-blue-600" />}
                   </button>
+                  {onDelete && (
+                    <button
+                      type="button" aria-label={`Delete ${opt.label}`} title="Delete"
+                      onClick={() => {
+                        setOpen(false);
+                        onDelete(opt);
+                      }}
+                      className="mx-1 shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  </div>
                 );
               })}
               {filtered.length === 0 && (

@@ -1,4 +1,4 @@
-"""Q&A over indexed evidence: Gemini chooses read-only tools, or fixed rules do when it is unavailable."""
+"""Q&A over indexed evidence: Gemini chooses read-only tools and answers from what they return."""
 from __future__ import annotations
 
 import re
@@ -8,26 +8,28 @@ from google.genai import types
 from .. import llm
 from ..config import settings
 from ..index import IndexStore
-from ..schemas import DetectedObject, FrameCitation, IndexedFrame, MissionDetail, QAResponse, QATurn, SearchMode, ToolTraceItem
+from ..schemas import DetectedObject, FrameCitation, IndexedFrame, MissionDetail, QAResponse, QATurn, ToolTraceItem
 from ..time_utils import clock_in_window
 from ..vocab import content_terms, index_terms, required_groups
 
 NO_EVIDENCE = "No evidence of that in the indexed frames."
 _CLOCK = r"(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?"
-_VERBS = {"enter", "entered", "leave", "left", "entry", "visit", "return", "returned", "come", "came", "drive", "walk", "count", "track", "tracked", "summary", "summarise", "summarize", "everything", "entity", "entities", "first", "last"}
 
 
 def _line(frame: IndexedFrame) -> str:
     return f"- [Frame #{frame.id} @ {frame.clock_time}] {frame.log_line}"
 
 
+class AnswerUnavailable(Exception):
+    """The AI gave no usable answer. The text is shown to the person who asked."""
+
+
 class EvidenceTools:
     """Read-only lookups over one mission. Every call records its trace and the frames it used."""
 
-    def __init__(self, store: IndexStore, detail: MissionDetail, search_mode: SearchMode = "hybrid"):
+    def __init__(self, store: IndexStore, detail: MissionDetail):
         self._store = store
         self._detail = detail
-        self._search_mode = search_mode
         self.trace: list[ToolTraceItem] = []
         self.citations: dict[int, FrameCitation] = {}
 
@@ -44,7 +46,7 @@ class EvidenceTools:
         Args:
             object_query: Keywords such as 'truck', 'blue Ford F150', 'person', 'fire' or 'loitering'.
         """
-        hits = self._store.search_frames(self._detail.mission.id, query=object_query, mode=self._search_mode, limit=12) if content_terms(object_query) else []
+        hits = self._store.search_frames(self._detail.mission.id, query=object_query, limit=12) if content_terms(object_query) else []
         self._cite(*hits)
         self._record("query_frames_by_object", {"object_query": object_query}, f"{len(hits)} frame(s) matched")
         return "\n".join(f"{_line(h)} {h.caption}" for h in hits) or NO_EVIDENCE
@@ -125,12 +127,16 @@ class EvidenceTools:
         self._record("get_drone_status", {}, f"{len(frames)} telemetry packet(s)")
         if not frames:
             return "No telemetry recorded."
-        low = min(frames, key=lambda f: f.battery_pct)
-        floor, ceiling = min(frames, key=lambda f: f.altitude_m), max(frames, key=lambda f: f.altitude_m)
-        self._cite(low, floor, ceiling)
-        warning = " Low battery: return to dock." if low.battery_pct <= 20 else ""
-        return (f"- Lowest battery: {low.battery_pct}% [Frame #{low.id} @ {low.clock_time}].{warning}\n"
-                f"- Altitude: {floor.altitude_m:.0f} m [Frame #{floor.id}] to {ceiling.altitude_m:.0f} m [Frame #{ceiling.id}].")
+        lines = []
+        if charged := [f for f in frames if f.battery_pct is not None]:
+            low = min(charged, key=lambda f: f.battery_pct)
+            self._cite(low)
+            lines.append(f"- Lowest battery: {low.battery_pct}% [Frame #{low.id} @ {low.clock_time}].{' Low battery: return to dock.' if low.battery_pct <= 20 else ''}")
+        if measured := [f for f in frames if f.altitude_m is not None]:
+            floor, ceiling = min(measured, key=lambda f: f.altitude_m), max(measured, key=lambda f: f.altitude_m)
+            self._cite(floor, ceiling)
+            lines.append(f"- Altitude: {floor.altitude_m:.0f} m [Frame #{floor.id}] to {ceiling.altitude_m:.0f} m [Frame #{ceiling.id}].")
+        return "\n".join(lines) or "No battery or altitude was given for this patrol."
 
     def functions(self) -> list:
         return [self.query_frames_by_object, self.query_frames_by_time, self.query_frames_by_clock,
@@ -151,7 +157,7 @@ def _ask_model(tools: EvidenceTools, mission: MissionDetail, question: str, hist
         history=past,
         config=types.GenerateContentConfig(
             temperature=0.1,
-            # A person is waiting: retry once, then use the rule-based answer.
+            # A person is waiting: retry only once.
             http_options=types.HttpOptions(timeout=15000, retry_options=types.HttpRetryOptions(attempts=2, initial_delay=1)),
             system_instruction=(
                 f"You are a drone security analyst answering an operator about the mission '{mission.mission.title}'. "
@@ -167,64 +173,32 @@ def _ask_model(tools: EvidenceTools, mission: MissionDetail, question: str, hist
     )
     answer = (chat.send_message(question).text or "").strip()
     if not answer or not tools.trace:
-        raise ValueError("The model answered without evidence")
+        answer = (chat.send_message(f"Look it up with a tool first, then answer: {question}").text or "").strip()
+    if not answer or not tools.trace:
+        raise AnswerUnavailable("Please ask about this patrol, for example its objects, times or alerts.")
     # Keep only citations of frames the tools really returned.
     return re.sub(r"\s*\[Frame #(\d+)[^\]]*\]", lambda m: m.group(0) if int(m.group(1)) in tools.citations else "", answer)
 
 
-def _answer_by_rules(tools: EvidenceTools, question: str, zone_words: set[str]) -> str:
-    q = question.lower()
-
-    def has(*stems: str) -> bool:
-        return any(re.search(rf"\b{stem}", q) for stem in stems)
-
-    times = re.findall(rf"\b{_CLOCK}\b", question)
-    if times and has("elapsed", "video time", "timeline"):
-        seconds = []
-        for value in (times[0], times[-1]):
-            total = 0
-            for part in value.split(":"):
-                total = total * 60 + int(part)
-            seconds.append(total)
-        return tools.query_frames_by_time(min(seconds), max(seconds))
-    if times:
-        return tools.query_frames_by_clock(times[0], times[-1])
-    if has("battery", "altitude", "telemetry", "drone status"):
-        return tools.get_drone_status()
-    if has("alert", "incident", "danger", "suspicious", "recommend", "warn", "should", "next", "action", "emergency"):
-        return tools.get_mission_alerts()
-    if has("midnight"):
-        return tools.query_frames_by_clock("23:55", "00:10")
-    if has("object", "how many", "how often", "times", "twice", "again", "summar", "everything", "entit"):
-        named = " ".join(t for t in content_terms(question) if t not in _VERBS and t not in zone_words)
-        return tools.get_entity_summary(named)
-    return tools.query_frames_by_object(question)
-
-
 def answer_mission_question(
-    store: IndexStore,
-    mission_id: str,
-    question: str,
-    history: list[QATurn] | None = None,
+    store: IndexStore, mission_id: str, question: str, history: list[QATurn] | None = None,
 ) -> QAResponse:
+    """Answer from stored frames. Raises AnswerUnavailable when the AI gives no answer."""
     detail = store.get_mission_detail(mission_id)
     if detail is None:
         return QAResponse(question=question, answer=f"Mission '{mission_id}' was not found.")
-    tools, mode, reason, answer = EvidenceTools(store, detail, search_mode="hybrid"), "agent_tools", None, ""
-    if llm.get_client() is not None:
-        try:
-            answer = _ask_model(tools, detail, question, history or [])
-        except Exception as exc:
-            reason = llm.describe_error(exc)
-    if not answer:
-        # Start clean so evidence from a half-finished model attempt is not shown.
-        tools, mode = EvidenceTools(store, detail, search_mode="fts"), "grounded_fallback"
-        zone_words = {word for f in detail.frames for word in content_terms(f.zone.replace("_", " "))}
-        answer = _answer_by_rules(tools, question, zone_words)
+    if llm.get_client() is None:
+        raise AnswerUnavailable("AI is not set up on this server, so questions cannot be answered.")
+    tools = EvidenceTools(store, detail)
+    try:
+        answer = _ask_model(tools, detail, question, history or [])
+    except AnswerUnavailable:
+        raise
+    except Exception as exc:
+        raise AnswerUnavailable(f"The AI could not answer now ({llm.describe_error(exc)}). Please try again in a minute.") from exc
     # Frames named in the answer come first, so their buttons are always shown.
     named = [int(n) for n in re.findall(r"\[Frame #(\d+)", answer)]
     ids = dict.fromkeys([*(n for n in named if n in tools.citations), *tools.citations])
     return QAResponse(
-        question=question, answer=answer, citations=[tools.citations[i] for i in ids][:max(6, len(set(named)))],
-        tool_trace=tools.trace, mode=mode, fallback_reason=reason,
+        question=question, answer=answer, citations=[tools.citations[i] for i in ids][:max(6, len(set(named)))], tool_trace=tools.trace,
     )

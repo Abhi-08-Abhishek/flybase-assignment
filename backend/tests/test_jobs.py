@@ -12,7 +12,7 @@ from tests.test_regressions import make_clip
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch, pg_store):
+def client(tmp_path, monkeypatch, pg_store, fake_ai):
     monkeypatch.setattr(main, "store", pg_store)
     monkeypatch.setattr(main.settings, "missions_dir", str(tmp_path / "missions"))
     with TestClient(main.app) as session:
@@ -26,8 +26,11 @@ def clip(tmp_path):
     return path.read_bytes()
 
 
+PLACE = '[{"timestamp_sec": 0, "clock_time": "12:00", "zone": "main_gate"}]'
+
+
 def upload(client, clip):
-    return client.post("/api/missions/upload", data={"title": "Clip"}, files={"video": ("clip.mp4", clip, "video/mp4")})
+    return client.post("/api/missions/upload", data={"title": "Clip", "telemetry_json": PLACE}, files={"video": ("clip.mp4", clip, "video/mp4")})
 
 
 def wait_for(check, seconds=20):
@@ -102,7 +105,7 @@ def test_interrupted_missions_are_marked_at_startup(monkeypatch, pg_store):
     monkeypatch.setattr(main, "store", store)
     with TestClient(main.app) as session:
         mission = session.get("/api/missions/upload_x").json()["mission"]
-    assert (mission["status"], mission["status_detail"]) == ("failed", "Interrupted by a restart. Please upload the video again.")
+    assert (mission["status"], mission["status_detail"]) == ("failed", "Interrupted by a restart.")
 
 
 def test_chat_can_add_events_to_a_processed_video(client, clip):

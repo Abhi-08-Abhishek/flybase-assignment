@@ -1,17 +1,18 @@
-"""PostgreSQL + GIN full-text + Pinecone vector implementation of the IndexStore contract."""
+"""PostgreSQL holds all data and text search. Pinecone adds similarity and may fail without breaking anything."""
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 from contextlib import contextmanager
-from typing import Any, Callable, Iterator
+from typing import Any, Iterator
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from .. import llm
+from ..config import settings
 from ..schemas import (
     AlertIncident,
     EntityTrack,
@@ -23,6 +24,7 @@ from ..schemas import (
 from ..vocab import content_terms, required_groups
 from .common import (
     MissionDeleted,
+    VectorsUnavailable,
     embed_document_text,
     now_iso,
     objects_text_for,
@@ -31,6 +33,9 @@ from .common import (
     rrf_fuse,
 )
 from .pinecone_store import PineconeVectorStore
+
+logger = logging.getLogger(__name__)
+NO_SUMMARY = "No summary, because the analysis did not finish."
 
 
 def _ts_any(terms: list[str]) -> str:
@@ -49,23 +54,22 @@ class PostgresIndexStore:
     def __init__(
         self,
         database_url: str,
-        vectors: PineconeVectorStore | None = None,
+        vectors: PineconeVectorStore,
         schema: str = "public",
-        embed_fn: Callable[[list[str], str], list[list[float]]] | None = None,
     ):
         self.database_url = database_url.strip()
         self.vectors = vectors
         self.schema = schema.strip() or "public"
         if not re.fullmatch(r"[a-z_][a-z0-9_]*", self.schema):
             raise ValueError(f"Invalid PostgreSQL schema name: {self.schema!r}")
-        self._embed = embed_fn or llm.embed_texts
         self._pool: ConnectionPool | None = (
             ConnectionPool(
                 self.database_url,
                 min_size=1,
                 max_size=10,
                 open=False,
-                kwargs={"row_factory": dict_row, "options": f"-c search_path={self.schema}"},
+                # Autocommit: a read is one trip to the database, not three. Writes open their own transactions.
+                kwargs={"autocommit": True, "row_factory": dict_row, "options": f"-c search_path={self.schema}"},
             )
             if self.database_url
             else None
@@ -109,10 +113,10 @@ class PostgresIndexStore:
                             timestamp_sec INTEGER NOT NULL,
                             clock_time TEXT NOT NULL,
                             zone TEXT NOT NULL,
-                            lat DOUBLE PRECISION NOT NULL,
-                            lon DOUBLE PRECISION NOT NULL,
-                            altitude_m DOUBLE PRECISION NOT NULL,
-                            battery_pct INTEGER NOT NULL,
+                            lat DOUBLE PRECISION,
+                            lon DOUBLE PRECISION,
+                            altitude_m DOUBLE PRECISION,
+                            battery_pct INTEGER,
                             drone_mode TEXT NOT NULL,
                             caption TEXT NOT NULL,
                             log_line TEXT NOT NULL,
@@ -127,6 +131,11 @@ class PostgresIndexStore:
                             objects_tsv TSVECTOR NOT NULL,
                             search_tsv TSVECTOR NOT NULL
                         );
+                        -- Model that made the frame's vector in Pinecone; empty while it still has to be sent.
+                        ALTER TABLE frame_events ADD COLUMN IF NOT EXISTS vector_model TEXT NOT NULL DEFAULT '';
+                        -- Tables of older versions required a value here, also when nobody gave one.
+                        ALTER TABLE frame_events ALTER COLUMN lat DROP NOT NULL, ALTER COLUMN lon DROP NOT NULL,
+                            ALTER COLUMN altitude_m DROP NOT NULL, ALTER COLUMN battery_pct DROP NOT NULL;
 
                         CREATE INDEX IF NOT EXISTS idx_pg_frames_mission_time
                             ON frame_events(mission_id, timestamp_sec);
@@ -181,27 +190,51 @@ class PostgresIndexStore:
         with self._pool.connection() as conn:
             yield conn
 
-    def _embed_for_frames(self, frames: list[IndexedFrame]) -> list[list[float]]:
-        if not frames or self.vectors is None:
-            return []
-        return self._embed([embed_document_text(f) for f in frames], "RETRIEVAL_DOCUMENT")
+    def _sync_vectors(self, mission_id: str, frames: list[IndexedFrame]) -> bool:
+        """Send frames that are already saved to Pinecone. After a failure they stay marked and are sent later."""
+        if not frames:
+            return True
+        try:
+            embeddings = self.vectors.embed([embed_document_text(f) for f in frames], "passage")
+            self.vectors.upsert_frames(mission_id, [
+                {"id": str(f.id), "values": values, "metadata": {"zone": f.zone.lower(), "timestamp_sec": f.timestamp_sec}}
+                for f, values in zip(frames, embeddings)
+            ])
+        except VectorsUnavailable as exc:
+            logger.warning("%d frame(s) of %s will get vectors later: %s", len(frames), mission_id, str(exc)[:200])
+            return False
+        with self._connect() as conn:
+            conn.execute("UPDATE frame_events SET vector_model = %s WHERE id = ANY(%s)", (self.vectors.embed_model, [f.id for f in frames]))
+        return True
 
-    def _sync_vectors(self, mission_id: str, frames: list[IndexedFrame], ids: dict[int, int], embeddings: list[list[float]]) -> None:
-        if not frames or self.vectors is None:
-            return
-        payload = [
-            {
-                "id": str(ids[f.id]),
-                "values": vec,
-                "metadata": {
-                    "zone": f.zone,
-                    "timestamp_sec": int(f.timestamp_sec),
-                    "objects_text": objects_text_for(f),
-                },
-            }
-            for f, vec in zip(frames, embeddings)
-        ]
-        self.vectors.upsert_frames(mission_id, payload)
+    def _delete_vectors(self, mission_id: str) -> None:
+        try:
+            self.vectors.delete_mission(mission_id)
+        except VectorsUnavailable as exc:
+            # Leftover vectors hold no text and are never found: every result must also exist in PostgreSQL.
+            logger.warning("Vectors of %s were not deleted: %s", mission_id, str(exc)[:200])
+
+    def count_pending_vectors(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute("SELECT COUNT(*) AS n FROM frame_events WHERE vector_model <> %s", (self.vectors.embed_model,)).fetchone()
+            return int(row["n"])
+
+    def sync_pending_vectors(self) -> int:
+        """Send frames that are missing in Pinecone or were embedded with another model. Returns how many were sent."""
+        sent = 0
+        while True:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM frame_events WHERE vector_model <> %(model)s
+                        AND mission_id = (SELECT mission_id FROM frame_events WHERE vector_model <> %(model)s ORDER BY id LIMIT 1)
+                    ORDER BY id LIMIT 96
+                    """,
+                    {"model": self.vectors.embed_model},
+                ).fetchall()
+            if not rows or not self._sync_vectors(rows[0]["mission_id"], [row_to_frame(r) for r in rows]):
+                return sent
+            sent += len(rows)
 
     def _write_block(
         self,
@@ -303,10 +336,9 @@ class PostgresIndexStore:
         entities: list[EntityTrack],
         tracker_snapshot: dict | None = None,
     ) -> MissionDetail:
-        embeddings = self._embed_for_frames(frames)
         with self._connect() as conn:
             with conn.transaction():
-                conn.execute("DELETE FROM missions WHERE id = %s", (mission.id,))
+                replaced = conn.execute("DELETE FROM missions WHERE id = %s", (mission.id,)).rowcount > 0
                 conn.execute(
                     """
                     INSERT INTO missions (
@@ -323,9 +355,9 @@ class PostgresIndexStore:
                     ),
                 )
                 ids, _ = self._write_block(conn, mission.id, frames, alerts, entities, tracker_snapshot)
-        if self.vectors is not None:
-            self.vectors.delete_mission(mission.id)
-            self._sync_vectors(mission.id, frames, ids, embeddings)
+        if replaced:
+            self._delete_vectors(mission.id)
+        self._sync_vectors(mission.id, [f.model_copy(update={"id": ids[f.id]}) for f in frames])
         detail = self.get_mission_detail(mission.id)
         assert detail is not None
         return detail
@@ -339,7 +371,6 @@ class PostgresIndexStore:
         tracker_snapshot: dict,
         summary: str | None = None,
     ) -> tuple[list[IndexedFrame], list[AlertIncident]]:
-        embeddings = self._embed_for_frames(frames)
         with self._connect() as conn:
             with conn.transaction():
                 cur = conn.execute("UPDATE missions SET id = id WHERE id = %s", (mission_id,))
@@ -360,8 +391,9 @@ class PostgresIndexStore:
                     """,
                     {"id": mission_id, "summary": summary},
                 )
-        self._sync_vectors(mission_id, frames, ids, embeddings)
-        return [f.model_copy(update={"id": ids[f.id]}) for f in frames], saved_alerts
+        saved_frames = [f.model_copy(update={"id": ids[f.id]}) for f in frames]
+        self._sync_vectors(mission_id, saved_frames)
+        return saved_frames, saved_alerts
 
     def finish_mission(self, mission_id: str, summary: str, recommendations: dict[int, str]) -> None:
         with self._connect() as conn:
@@ -378,19 +410,54 @@ class PostgresIndexStore:
                         (text, alert_id),
                     )
 
+    def set_status_detail(self, mission_id: str, text: str) -> bool:
+        """False when the mission no longer exists."""
+        with self._connect() as conn:
+            with conn.transaction():
+                return conn.execute("UPDATE missions SET status_detail = %s WHERE id = %s", (text, mission_id)).rowcount > 0
+
     def fail_mission(self, mission_id: str, reason: str) -> None:
         with self._connect() as conn:
             with conn.transaction():
                 conn.execute(
-                    "UPDATE missions SET status = 'failed', status_detail = %s WHERE id = %s",
-                    (reason, mission_id),
+                    "UPDATE missions SET status = 'failed', status_detail = %s, one_line_summary = %s WHERE id = %s",
+                    (reason, NO_SUMMARY, mission_id),
                 )
+
+    @staticmethod
+    def _save_correction(conn: psycopg.Connection, mission_id: str, tracker_snapshot: dict, summary: str) -> None:
+        conn.execute("UPDATE missions SET one_line_summary = %s WHERE id = %s", (summary, mission_id))
+        conn.execute("UPDATE tracker_snapshots SET state_json = %s::jsonb WHERE mission_id = %s", (json.dumps(tracker_snapshot), mission_id))
+
+    def remove_alert(self, mission_id: str, alert_id: int, tracker_snapshot: dict, summary: str) -> None:
+        with self._connect() as conn:
+            with conn.transaction():
+                conn.execute("DELETE FROM alert_incidents WHERE id = %s AND mission_id = %s", (alert_id, mission_id))
+                self._save_correction(conn, mission_id, tracker_snapshot, summary)
+
+    def remove_object(self, mission_id: str, ref: str, frames: list[IndexedFrame], tracker_snapshot: dict, summary: str) -> None:
+        """Remove a tracked object. `frames` are the frames that showed it, already without it."""
+        with self._connect() as conn:
+            with conn.transaction():
+                conn.execute("DELETE FROM entity_tracks WHERE mission_id = %s AND ref = %s", (mission_id, ref))
+                for f in frames:
+                    words = objects_text_for(f)
+                    # An empty vector_model makes the next sync send a new vector for this frame.
+                    conn.execute(
+                        """
+                        UPDATE frame_events SET objects_json = %s::jsonb, objects_text = %s, objects_tsv = to_tsvector('simple', %s), vector_model = ''
+                        WHERE id = %s AND mission_id = %s
+                        """,
+                        (json.dumps([o.model_dump() for o in f.objects]), words, words, f.id, mission_id),
+                    )
+                self._save_correction(conn, mission_id, tracker_snapshot, summary)
 
     def fail_interrupted(self) -> None:
         with self._connect() as conn:
             with conn.transaction():
                 conn.execute(
-                    "UPDATE missions SET status = 'failed', status_detail = 'Interrupted by a restart. Please upload the video again.' WHERE status = 'processing'"
+                    "UPDATE missions SET status = 'failed', status_detail = %s, one_line_summary = %s WHERE status = 'processing'",
+                    ("Interrupted by a restart.", NO_SUMMARY),
                 )
 
     def list_missions(self) -> list[MissionInfo]:
@@ -407,28 +474,30 @@ class PostgresIndexStore:
             return [row_to_mission(r) for r in rows]
 
     def get_mission_detail(self, mission_id: str) -> MissionDetail | None:
-        with self._connect() as conn:
-            m = conn.execute(
+        # The pipeline sends all four questions in one trip.
+        with self._connect() as conn, conn.pipeline():
+            mission_cur = conn.execute(
                 """
                 SELECT m.*, (SELECT COUNT(*)::integer FROM alert_incidents WHERE mission_id = m.id) AS alert_count
                 FROM missions m WHERE m.id = %s
                 """,
                 (mission_id,),
-            ).fetchone()
-            if m is None:
-                return None
-            frame_rows = conn.execute(
+            )
+            frame_cur = conn.execute(
                 "SELECT * FROM frame_events WHERE mission_id = %s ORDER BY frame_index ASC, id ASC",
                 (mission_id,),
-            ).fetchall()
-            alert_rows = conn.execute(
+            )
+            alert_cur = conn.execute(
                 "SELECT * FROM alert_incidents WHERE mission_id = %s ORDER BY id DESC",
                 (mission_id,),
-            ).fetchall()
-            entity_rows = conn.execute(
+            )
+            entity_cur = conn.execute(
                 "SELECT * FROM entity_tracks WHERE mission_id = %s ORDER BY seen_count DESC, first_seen ASC",
                 (mission_id,),
-            ).fetchall()
+            )
+            m, frame_rows, alert_rows, entity_rows = mission_cur.fetchone(), frame_cur.fetchall(), alert_cur.fetchall(), entity_cur.fetchall()
+        if m is None:
+            return None
 
         frames = [row_to_frame(r) for r in frame_rows]
         alerts = [AlertIncident(**dict(r)) for r in alert_rows]
@@ -520,17 +589,15 @@ class PostgresIndexStore:
             return [row_to_frame(r) for r in rows]
 
         if mode == "semantic":
-            if self.vectors is None:
-                raise RuntimeError("Pinecone vector store is required for semantic search")
-            q_vec = self._embed([" ".join(terms)], "RETRIEVAL_QUERY")[0]
-            scores = self.vectors.query_frames(mission_id, q_vec, top_k=max(limit * 4, 100), metadata_filter=pc_filter or None)
-            kept_ids = [fid for fid, sc in scores.items() if sc >= 0.15]
+            q_vec = self.vectors.embed([query.strip()], "query")[0]
+            scores = self.vectors.query_frames(mission_id, q_vec, top_k=max(limit * 4, 100), metadata_filter=pc_filter)
+            kept_ids = [fid for fid, score in scores.items() if score >= settings.semantic_min_score]
             if not kept_ids:
                 return []
             with self._connect() as conn:
                 rows = conn.execute(
-                    f"SELECT * FROM frame_events WHERE {where_sql} AND id = ANY(%s)",
-                    [*params, kept_ids],
+                    f"SELECT * FROM frame_events WHERE {where_sql} AND id = ANY(%s) AND vector_model = %s",
+                    [*params, kept_ids, self.vectors.embed_model],
                 ).fetchall()
             ordered = sorted(rows, key=lambda r: (-scores[int(r["id"])], int(r["id"])))
             return [row_to_frame(r, score=round(scores[int(r["id"])], 4)) for r in ordered[:limit]]
@@ -556,20 +623,17 @@ class PostgresIndexStore:
             ).fetchall()
 
         cleaned_rows = [{k: v for k, v in r.items() if k != "_rank"} for r in fts_rows]
-        if mode == "fts" or not cleaned_rows:
+        scores: dict[int, float] | None = None
+        if mode == "hybrid" and cleaned_rows:
+            try:
+                q_vec = self.vectors.embed([query.strip()], "query")[0]
+                scores = self.vectors.query_frames(mission_id, q_vec, top_k=max(len(cleaned_rows) * 2, 100), metadata_filter=pc_filter)
+            except VectorsUnavailable:
+                pass  # The text matches are complete; only their order is less precise.
+        if scores is None:
             return [row_to_frame(r, score=round(1 / (rank + 1), 4)) for rank, r in enumerate(cleaned_rows[:limit])]
-
-        if self.vectors is None:
-            raise RuntimeError("Pinecone vector store is required for hybrid search")
-        q_vec = self._embed([" ".join(terms)], "RETRIEVAL_QUERY")[0]
-        scores = self.vectors.query_frames(
-            mission_id,
-            q_vec,
-            top_k=max(len(cleaned_rows) * 2, 100),
-            metadata_filter=pc_filter or None,
-        )
         by_id = {int(r["id"]): r for r in cleaned_rows}
-        fused = rrf_fuse([int(r["id"]) for r in cleaned_rows], scores, limit)
+        fused = rrf_fuse(list(by_id), scores, limit)
         return [row_to_frame(by_id[fid], score=sc) for fid, sc in fused]
 
     def delete_mission(self, mission_id: str) -> bool:
@@ -577,8 +641,8 @@ class PostgresIndexStore:
             with conn.transaction():
                 cur = conn.execute("DELETE FROM missions WHERE id = %s", (mission_id,))
                 deleted = cur.rowcount > 0
-        if deleted and self.vectors is not None:
-            self.vectors.delete_mission(mission_id)
+        if deleted:
+            self._delete_vectors(mission_id)
         return deleted
 
     def close(self) -> None:

@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app.agent.qa import answer_mission_question
-from app.demo import DEMO_ID, ensure_demo_mission
+from app.agent.qa import EvidenceTools
+from tests.text_patrol import PATROL_ID, save_patrol
 from app.pipeline.analyzer import parse_text_heuristically
 from app.pipeline.briefing import build_briefing, factual_summary
 from app.pipeline.runner import run_packets_through_pipeline
@@ -18,9 +18,7 @@ from app.schemas import DetectedObject, FramePacket, MissionInfo, TelemetryPacke
 from experiments.run_benchmarks import load_or_run_benchmarks
 
 
-@pytest.fixture(autouse=True)
-def offline(monkeypatch):
-    monkeypatch.setattr(main.settings, "gemini_api_key", "")
+PLACE = {"title": "Clip", "telemetry_json": '[{"timestamp_sec": 0, "clock_time": "12:00", "zone": "main_gate"}]'}
 
 
 def packet(i=0, text="Empty perimeter", **telemetry):
@@ -30,7 +28,7 @@ def packet(i=0, text="Empty perimeter", **telemetry):
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch, pg_store):
+def client(tmp_path, monkeypatch, pg_store, fake_ai):
     database = pg_store
     media = tmp_path / "missions"
     media.mkdir()
@@ -70,14 +68,14 @@ def test_zero_battery_and_altitude_are_preserved(client):
 
 
 def test_invalid_video_is_rejected_and_removed(client, tmp_path):
-    response = client.post("/api/missions/upload", files={"video": ("broken.mp4", b"not video", "video/mp4")})
+    response = client.post("/api/missions/upload", data=PLACE, files={"video": ("broken.mp4", b"not video", "video/mp4")})
     assert response.status_code == 400
     assert list((tmp_path / "missions").glob("upload_*")) == []
 
 
 def test_upload_size_limit(client, monkeypatch):
     monkeypatch.setattr(main.settings, "max_upload_mb", 0)
-    response = client.post("/api/missions/upload", files={"video": ("big.mp4", b"x", "video/mp4")})
+    response = client.post("/api/missions/upload", data=PLACE, files={"video": ("big.mp4", b"x", "video/mp4")})
     assert response.status_code == 413
 
 
@@ -99,8 +97,8 @@ def test_image_without_provider_is_unknown(pg_store):
     assert "unavailable" in summary
     store = pg_store
     store.save_mission(MissionInfo(id="test", title="Unknown scene", source_type="video", one_line_summary=summary, created_at="2026-01-01"), frames, alerts, entities)
-    answer = answer_mission_question(store, "test", "What objects were in the video?")
-    assert "unavailable" in answer.answer and answer.citations
+    tools = EvidenceTools(store, store.get_mission_detail("test"))
+    assert "unavailable" in tools.get_entity_summary() and tools.citations
 
 
 def test_safety_runs_on_skipped_frames_and_deduplicates():
@@ -132,8 +130,8 @@ def test_unavailable_frames_do_not_prove_departure():
 
 
 def test_repeat_visit_warns_once_even_across_zones_and_brief_occlusion():
-    from app.demo import demo_packets
-    packets = demo_packets()
+    from tests.text_patrol import patrol_packets
+    packets = patrol_packets()
     # Following the second visit, a short occlusion is not a third visit.
     packets = packets[:6] + [packet(6), packet(7, "Blue Ford F150 parked")]
     _, alerts, _ = run_packets_through_pipeline("test", packets, use_vlm=False)
@@ -149,18 +147,18 @@ def test_plural_people_and_negated_loitering():
 
 def test_wall_clock_and_elapsed_queries_remain_separate(pg_store):
     store = pg_store
-    ensure_demo_mission(store)
-    result = answer_mission_question(store, DEMO_ID, "What happened between 23:59 and 00:01?")
-    assert result.tool_trace[0].tool_name == "query_frames_by_clock"
-    assert any(c.clock_time == "00:01:00" for c in result.citations)
-    elapsed = answer_mission_question(store, DEMO_ID, "Show elapsed 00:00 to 00:15")
-    assert elapsed.tool_trace[0].arguments == {"start_sec": 0, "end_sec": 15}
+    save_patrol(store)
+    tools = EvidenceTools(store, store.get_mission_detail(PATROL_ID))
+    tools.query_frames_by_clock("23:59", "00:01")
+    assert "00:01:00" in [c.clock_time for c in tools.citations.values()]
+    tools = EvidenceTools(store, store.get_mission_detail(PATROL_ID))
+    tools.query_frames_by_time(0, 15)
+    assert [c.clock_time for c in tools.citations.values()] == ["23:58:00", "23:58:15"]
     noon_frames, alerts, entities = run_packets_through_pipeline("noon", [packet()], use_vlm=False)
     store.save_mission(MissionInfo(id="noon", title="Noon", source_type="simulator", one_line_summary="Noon", created_at="2026-01-01"), noon_frames, alerts, entities)
-    noon = answer_mission_question(store, "noon", "What happened between 11:59 and 12:01?")
-    assert len(noon.citations) == 1
-    missing = answer_mission_question(store, "noon", "helicopter")
-    assert missing.citations == []
+    tools = EvidenceTools(store, store.get_mission_detail("noon"))
+    tools.query_frames_by_clock("11:59", "12:01")
+    assert len(tools.citations) == 1
 
 
 def test_summary_includes_late_events(monkeypatch):
@@ -193,7 +191,8 @@ def test_full_clip_and_sparse_telemetry_alignment(tmp_path):
     telemetry = [TelemetryPacket(timestamp_sec=2, clock_time="12:10:00", zone="garage", battery_pct=42)]
     packets, stats = sample_video_keyframes(video, "test", telemetry, tmp_path / "frames")
     assert stats.total_frames == 65 and packets[-1].telemetry.timestamp_sec == 64
-    assert packets[0].telemetry.zone == "unassigned"
+    assert packets[0].telemetry.zone == "unassigned" and packets[0].telemetry.clock_time == "12:09:58"
+    assert packets[0].telemetry.battery_pct is None
     assert packets[2].telemetry.zone == "garage" and packets[2].telemetry.battery_pct == 42
     assert packets[3].telemetry.clock_time == "12:10:01"
     with pytest.raises(ValueError, match="limit"):

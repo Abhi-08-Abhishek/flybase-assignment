@@ -7,7 +7,6 @@ const LABELS: Record<string, string> = {
   LOW_BATTERY_RTH: "Low battery", ALTITUDE_ANOMALY: "Unsafe altitude",
   vlm: "Gemini", simulator: "Typed text", heuristic: "Typed text", cached: "Not analysed", unavailable: "Unavailable",
   static_continuation: "little change", clear_patrol: "nothing seen",
-  HOVER_SIMULATED: "simulated hover", SIMULATOR: "simulated", SIMULATED_TELEMETRY: "simulated",
 };
 
 export const plain = (code: string) => LABELS[code] ?? code.toLowerCase().replaceAll("_", " ");

@@ -99,12 +99,10 @@ def sample_video_keyframes(
                         "clock_time": format_clock(clock_to_seconds(latest.clock_time) + sec_idx - latest.timestamp_sec),
                     })
                 else:
-                    telemetry = TelemetryPacket(
-                        timestamp_sec=sec_idx,
-                        clock_time=format_clock(12 * 3600 + sec_idx),
-                        zone="unassigned",
-                        drone_mode="SIMULATED_TELEMETRY",
-                    )
+                    # Before the first packet: count back from its clock. Without any packet: the time in the video.
+                    first = telemetry_series[0] if telemetry_series else None
+                    start = clock_to_seconds(first.clock_time) - first.timestamp_sec if first else 0
+                    telemetry = TelemetryPacket(timestamp_sec=sec_idx, clock_time=format_clock(start + sec_idx), zone="unassigned")
 
                 motion_score, curr_gray = _motion_score(prev_kept_gray, frame_bgr)
                 zone_changed = prev_zone is not None and telemetry.zone != prev_zone

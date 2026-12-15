@@ -37,10 +37,10 @@ export function useFeedback(): FeedbackContextValue {
   return ctx;
 }
 
-const TONE_META: Record<ToastTone, { bar: string; iconBg: string; icon: React.ComponentType<{ className?: string }> }> = {
-  emerald: { bar: "bg-emerald-500", iconBg: "border-emerald-200 bg-emerald-50 text-emerald-700", icon: CheckCircle2 },
-  rose: { bar: "bg-rose-600", iconBg: "border-rose-200 bg-rose-50 text-rose-700", icon: XCircle },
-  amber: { bar: "bg-amber-500", iconBg: "border-amber-200 bg-amber-50 text-amber-700", icon: AlertTriangle },
+const TONE_META: Record<ToastTone, { iconBg: string; icon: React.ComponentType<{ className?: string }> }> = {
+  emerald: { iconBg: "bg-emerald-50 text-emerald-700", icon: CheckCircle2 },
+  rose: { iconBg: "bg-rose-50 text-rose-700", icon: XCircle },
+  amber: { iconBg: "bg-amber-50 text-amber-700", icon: AlertTriangle },
 };
 
 export function FeedbackProvider({ children }: { children: React.ReactNode }) {
@@ -99,26 +99,26 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
       {children}
       {mounted &&
         createPortal(
-          <div className="pointer-events-none fixed bottom-4 right-4 z-[120] flex w-[380px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2.5">
+          <>
+          <div className="pointer-events-none fixed bottom-4 left-4 z-[120] flex w-[380px] max-w-[calc(100vw-2rem)] flex-col gap-2.5">
             {toasts.map((toast) => {
               const meta = TONE_META[toast.tone];
               const Icon = meta.icon;
               return (
                 <div
                   key={toast.id}
-                  className="pointer-events-auto relative flex w-full overflow-hidden rounded-md border border-slate-200 bg-white shadow-2xl animate-slide-in-right"
+                  className="pointer-events-auto flex w-full animate-enter overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_8px_24px_rgba(0,0,0,0.1)]"
                   role="status"
                 >
-                  <div className={`w-1 shrink-0 ${meta.bar}`} />
                   <div className="flex flex-1 items-start gap-2.5 p-3">
-                    <div className={`mt-0.5 rounded-md border p-1 ${meta.iconBg}`}>
-                      <Icon className="h-3.5 w-3.5" />
+                    <div className={`rounded-lg p-1.5 ${meta.iconBg}`}>
+                      <Icon className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       {toast.title && (
-                        <p className="text-[12px] font-semibold text-slate-900">{toast.title}</p>
+                        <p className="text-[14px] leading-5 font-semibold text-slate-900">{toast.title}</p>
                       )}
-                      <p className="text-[12px] leading-snug text-slate-600">{toast.message}</p>
+                      <p className="text-[13px] leading-5 text-slate-600">{toast.message}</p>
                     </div>
                     <button
                       type="button"
@@ -126,54 +126,27 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                       aria-label="Dismiss notification"
                       className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
               );
             })}
 
-            {pendingConfirm && (
-              <div
-                className="pointer-events-auto relative flex w-full overflow-hidden rounded-md border border-slate-200 bg-white shadow-2xl animate-slide-in-right"
-                role="alertdialog"
-                aria-modal="false"
-              >
-                <div className="w-1 shrink-0 bg-rose-600" />
-                <div className="flex-1 p-3.5">
-                  <p className="text-[13px] font-semibold text-slate-900">
-                    {pendingConfirm.opts.title}
-                  </p>
-                  <p className="mt-1 text-[12px] leading-snug text-slate-600">
-                    {pendingConfirm.opts.description}
-                  </p>
-                  <div className="mt-3 flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pendingConfirm.resolve(false);
-                        setPendingConfirm(null);
-                      }}
-                      className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      autoFocus
-                      onClick={() => {
-                        pendingConfirm.resolve(true);
-                        setPendingConfirm(null);
-                      }}
-                      className="rounded-md border border-rose-600 bg-rose-600 px-2.5 py-1 text-[12px] font-medium text-white hover:bg-rose-700 cursor-pointer"
-                    >
-                      {pendingConfirm.opts.confirmLabel}
-                    </button>
-                  </div>
+          </div>
+          {pendingConfirm && (
+            <div className="fixed inset-0 z-[115] flex items-center justify-center bg-slate-950/40 p-4">
+              <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-sm animate-enter rounded-2xl bg-white p-5 shadow-[0_8px_24px_rgba(0,0,0,0.16)]">
+                <p id="confirm-title" className="text-[16px] leading-6 font-semibold break-words">{pendingConfirm.opts.title}</p>
+                <p className="mt-1 text-[14px] leading-5 text-slate-600 break-words">{pendingConfirm.opts.description}</p>
+                <div className="mt-5 flex justify-end gap-2">
+                  <button type="button" className="btn btn-plain" onClick={() => { pendingConfirm.resolve(false); setPendingConfirm(null); }}>Cancel</button>
+                  <button type="button" autoFocus className="btn bg-rose-600 text-white hover:bg-rose-700" onClick={() => { pendingConfirm.resolve(true); setPendingConfirm(null); }}>{pendingConfirm.opts.confirmLabel}</button>
                 </div>
               </div>
-            )}
-          </div>,
+            </div>
+          )}
+          </>,
           document.body
         )}
     </FeedbackContext.Provider>

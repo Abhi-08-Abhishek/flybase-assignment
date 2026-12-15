@@ -2,6 +2,7 @@
 import json
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
@@ -12,11 +13,11 @@ from google.genai import errors
 import app.llm as llm
 import app.main as main
 import app.pipeline.sampler as sampler
-from app.agent.qa import answer_mission_question
-from app.demo import CAR_PARK_ID, DEMO_ID, ensure_demo_missions
+from app.agent.qa import AnswerUnavailable, EvidenceTools, answer_mission_question
+from tests.text_patrol import PATROL_ID
 from app.pipeline.analyzer import analyze_burst
 from app.pipeline.runner import run_packets_through_pipeline
-from app.schemas import FramePacket, TelemetryPacket
+from app.schemas import FramePacket, MissionDetail, TelemetryPacket
 from tests.test_jobs import client, clip, upload, wait_for  # noqa: F401  (fixtures)
 
 
@@ -108,14 +109,16 @@ def test_unknown_wording_is_never_called_clear(sim):
     assert reply["frame"]["activity"] == "unknown"
 
 
-# I1: search on the real-video sample
+# I1: search on a saved analysis of a real video
+
+CAR_PARK_ID = "upload_car_park"
+
 
 @pytest.fixture
-def samples(tmp_path, monkeypatch, pg_store):
-    monkeypatch.setattr(main.settings, "missions_dir", str(tmp_path / "missions"))
-    store = pg_store
-    ensure_demo_missions(store)
-    return store
+def samples(pg_store):
+    saved = MissionDetail.model_validate_json((Path(__file__).parent / "data" / "car_park.json").read_text(encoding="utf-8"))
+    pg_store.save_mission(saved.mission, saved.frames, saved.alerts, saved.entities)
+    return pg_store
 
 
 @pytest.mark.parametrize("query, category, word", [
@@ -132,10 +135,11 @@ def test_the_car_park_can_still_be_searched_as_a_place(samples):
     assert len(samples.search_frames(CAR_PARK_ID, query="car park")) == 50
 
 
-def test_offline_vehicle_question_names_only_that_vehicle(samples):
-    answer = answer_mission_question(samples, CAR_PARK_ID, "How many times did the White Car enter?").answer
+def test_object_summary_names_only_the_object_asked_for(samples):
+    tools = EvidenceTools(samples, samples.get_mission_detail(CAR_PARK_ID))
+    answer = tools.get_entity_summary("White Car")
     assert "White Car" in answer and "Bicycle" not in answer and "Blue Car" not in answer
-    answer = answer_mission_question(samples, CAR_PARK_ID, "How many people were in the car park?").answer
+    answer = tools.get_entity_summary("people")
     assert "Person" in answer and "Car:" not in answer
 
 
@@ -186,8 +190,8 @@ def test_questions_retry_once_and_wait_briefly(demo_store, fresh_llm, monkeypatc
         seen["config"] = config
         raise errors.ServerError(503, {})
     monkeypatch.setattr(llm, "get_client", lambda: SimpleNamespace(chats=SimpleNamespace(create=create)))
-    result = answer_mission_question(demo_store, DEMO_ID, "show all truck events")
-    assert result.mode == "grounded_fallback" and result.citations
+    with pytest.raises(AnswerUnavailable):
+        answer_mission_question(demo_store, PATROL_ID, "show all truck events")
     options = seen["config"].http_options
     assert options.retry_options.attempts == 2 and options.timeout <= 20000
 
@@ -253,14 +257,15 @@ def test_unreadable_and_oversized_videos_get_a_plain_message(client, tmp_path): 
 
 # I4: disk space
 
-def test_oldest_uploads_make_room_but_samples_stay(client, clip, monkeypatch):  # noqa: F811
+def test_oldest_uploads_make_room_but_typed_patrols_stay(client, clip, monkeypatch):  # noqa: F811
     monkeypatch.setattr(main.settings, "max_stored_uploads", 2)
+    typed = client.post("/api/missions/simulator").json()["mission"]["id"]
     ids = []
     for _ in range(3):
         ids.append(upload(client, clip).json()["mission"]["id"])
         wait_for(lambda: client.get(f"/api/missions/{ids[-1]}").json()["mission"]["status"] == "ready")
     stored = {m["id"] for m in client.get("/api/missions").json()}
-    assert ids[0] not in stored and {*ids[1:], DEMO_ID, CAR_PARK_ID} <= stored
+    assert ids[0] not in stored and {*ids[1:], typed} == stored
     assert not (main.settings.resolved_missions_dir / ids[0]).exists()
 
 
@@ -288,7 +293,7 @@ def test_frames_named_in_the_answer_come_first(samples, monkeypatch):
         return chat
     monkeypatch.setattr(llm, "get_client", lambda: SimpleNamespace(chats=SimpleNamespace(create=create)))
     result = answer_mission_question(samples, CAR_PARK_ID, "Who was there?")
-    assert result.mode == "agent_tools" and len(result.citations) == 6
+    assert len(result.citations) == 6
     assert result.citations[0].frame_id == named[0]
 
 

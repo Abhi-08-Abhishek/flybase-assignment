@@ -17,10 +17,10 @@ export interface IndexedFrame {
   timestamp_sec: number;
   clock_time: string;
   zone: string;
-  lat: number;
-  lon: number;
-  altitude_m: number;
-  battery_pct: number;
+  lat: number | null;
+  lon: number | null;
+  altitude_m: number | null;
+  battery_pct: number | null;
   drone_mode: string;
   caption: string;
   log_line: string;
@@ -71,7 +71,6 @@ export interface MissionInfo {
   vlm_savings_pct: number;
   alert_count: number;
   created_at: string;
-  is_demo: boolean;
   status: "processing" | "ready" | "failed";
   status_detail: string;
   expected_frames: number;
@@ -88,9 +87,8 @@ export interface InjectEventRequest {
   frame_description: string;
   clock_time: string;
   zone: string;
-  altitude_m: number;
-  battery_pct: number;
-  drone_mode: string;
+  altitude_m?: number;
+  battery_pct?: number;
 }
 
 export interface InjectEventResponse {
@@ -98,6 +96,11 @@ export interface InjectEventResponse {
   alerts: AlertIncident[];
   entities: EntityTrack[];
   one_line_summary: string;
+}
+
+export interface AlertRule {
+  severity: Severity;
+  text: string;
 }
 
 export interface SiteZone {
@@ -132,8 +135,6 @@ export interface QAResponse {
   answer: string;
   citations: FrameCitation[];
   tool_trace: ToolTraceItem[];
-  mode: "agent_tools" | "grounded_fallback";
-  fallback_reason: string | null;
 }
 
 export interface ExperimentMetricRow {

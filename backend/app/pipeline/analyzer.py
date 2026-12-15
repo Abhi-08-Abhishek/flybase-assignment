@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Callable
 
 from google.genai import types
 from pydantic import BaseModel, Field, ValidationError
@@ -153,7 +154,7 @@ def _positive_parts(text: str) -> list[str]:
 
 
 def parse_text_heuristically(packet: FramePacket) -> FrameAnalysis:
-    """Deterministic fallback parser for simulated text frames or offline resilience."""
+    """Read an event that a user typed, with fixed word lists."""
     text = (packet.raw_text or "").strip()
     if not text:
         return unavailable_analysis(packet)
@@ -198,23 +199,34 @@ def parse_text_heuristically(packet: FramePacket) -> FrameAnalysis:
     )
 
 
-def analyze_burst(packets: list[FramePacket], memory: str) -> dict[int, FrameAnalysis]:
+def _ask(contents: list[object], on_busy: Callable[[], bool] | None) -> types.GenerateContentResponse:
+    """Call the model. While it is busy, `on_busy` waits and says whether to try again."""
+    while True:
+        try:
+            return llm.generate(contents, types.GenerateContentConfig(
+                temperature=0.1, response_mime_type="application/json",
+                response_json_schema=_BurstReply.model_json_schema(), max_output_tokens=8192,
+            ))
+        except Exception as exc:
+            if not (on_busy and llm.is_busy(exc) and on_busy()):
+                raise
+
+
+def analyze_burst(packets: list[FramePacket], memory: str, on_busy: Callable[[], bool] | None = None) -> dict[int, FrameAnalysis]:
     """Analyse consecutive keyframes in one model call, with the mission's known objects as context."""
     contents: list[object] = [_BURST_PROMPT.format(memory=memory)]
     readable = [p for p in packets if p.image_path and Path(p.image_path).exists()]
     for p in readable:
         t = p.telemetry
-        contents.append(f"Frame {p.frame_index}: time {t.clock_time}, zone {t.zone.replace('_', ' ')}, altitude {t.altitude_m:.0f} m")
+        altitude = "" if t.altitude_m is None else f", altitude {t.altitude_m:.0f} m"
+        contents.append(f"Frame {p.frame_index}: time {t.clock_time}, zone {t.zone.replace('_', ' ')}{altitude}")
         contents.append(types.Part.from_bytes(data=Path(p.image_path).read_bytes(), mime_type="image/jpeg"))
     result: dict[int, FrameAnalysis] = {}
     reason = "image missing"
     if readable:
         reason = "no answer for this frame"
         try:
-            response = llm.generate(contents, types.GenerateContentConfig(
-                temperature=0.1, response_mime_type="application/json",
-                response_json_schema=_BurstReply.model_json_schema(), max_output_tokens=8192,
-            ))
+            response = _ask(contents, on_busy)
             by_number = {p.frame_index: p for p in readable}
             for raw in _RawBurst.model_validate_json(response.text or "").frames:
                 try:

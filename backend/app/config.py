@@ -16,8 +16,6 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_vlm_model: str = "gemini-3.5-flash-lite"
-    gemini_embed_model: str = "gemini-embedding-001"
-    embed_dim: int = 768
     gemini_rpm: int = 15
     gemini_daily_calls: int = 0  # 0 = no daily limit
     burst_size: int = 6
@@ -37,8 +35,12 @@ class Settings(BaseSettings):
     reentry_absence_sec: int = 30
 
     database_url: str = ""
+    database_schema: str = "public"  # Use another name to share one database with other apps or environments
     pinecone_api_key: str = ""
-    pinecone_index_name: str = ""
+    pinecone_index_name: str = "flytbase-drone-frames"
+    pinecone_embed_model: str = "llama-text-embed-v2"
+    embed_dim: int = 768
+    semantic_min_score: float = 0.17  # Measured for this model: kept 16 of 16 real queries, and showed something for 4 of 20 nonsense checks
     pinecone_cloud: str = "aws"
     pinecone_region: str = "us-east-1"
     pinecone_ready_timeout: int = 180

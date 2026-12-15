@@ -40,6 +40,21 @@ class TemporalEntityTracker:
                 return key, track.display_label
         return canonical_identity(obj)
 
+    def _next_number(self, category: str) -> int:
+        """One above the highest in use, because an operator can remove objects in between."""
+        return max((int(t.ref[1:]) for t in self.tracks.values() if t.category == category and t.ref[1:].isdigit()), default=0) + 1
+
+    def forget_object(self, ref: str) -> None:
+        """Drop an object the operator removed."""
+        for key in [key for key, track in self.tracks.items() if track.ref == ref]:
+            for memory in (self.tracks, self._last_seen_frame, self._absent_since, self._last_zone, self._last_seen_sec):
+                memory.pop(key, None)
+        self._reported_vehicle_visits = {visit for visit in self._reported_vehicle_visits if visit.split("#")[0] != ref}
+
+    def forget_alert(self, alert: AlertIncident) -> None:
+        """Let the same danger raise a new alert after the operator removed this one."""
+        self._active_alerts = {key for key in self._active_alerts if key not in ((alert.rule_id, alert.zone), (alert.rule_id, "drone"))}
+
     def memory(self) -> str:
         """Known objects, most recent first, as context for the vision model."""
         recent = sorted(self.tracks.items(), key=lambda item: self._last_seen_frame.get(item[0], 0), reverse=True)[:20]
@@ -96,7 +111,7 @@ class TemporalEntityTracker:
                     first_seen=telemetry.clock_time,
                     last_seen=telemetry.clock_time,
                     zones_visited=[zone],
-                    ref=f"{_REF_LETTERS[obj.category]}{sum(t.category == obj.category for t in self.tracks.values()) + 1}",
+                    ref=f"{_REF_LETTERS[obj.category]}{self._next_number(obj.category)}",
                     max_count=obj.count,
                 )
             else:

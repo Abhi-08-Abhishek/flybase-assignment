@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
-from pydantic import BaseModel, Field, StringConstraints, model_validator
-
-from .site import ZONES
+from pydantic import BaseModel, Field, StringConstraints
 
 
 Severity = Literal["INFO", "WARN", "CRITICAL"]
@@ -16,21 +14,15 @@ ZoneName = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True
 
 
 class TelemetryPacket(BaseModel):
+    """What is known about the drone at one moment. Values nobody gave stay None and are never guessed."""
     timestamp_sec: int = Field(..., ge=0)
     clock_time: ClockTime = Field(..., description="Property wall-clock HH:MM or HH:MM:SS")
     zone: ZoneName = Field(..., description="Property geofence zone id, e.g. main_gate, garage")
-    lat: float = Field(18.5204, ge=-90, le=90, allow_inf_nan=False)
-    lon: float = Field(73.8567, ge=-180, le=180, allow_inf_nan=False)
-    altitude_m: float = Field(18.0, ge=0, le=10000, allow_inf_nan=False)
-    battery_pct: int = Field(88, ge=0, le=100)
-    drone_mode: str = "PATROL"
-
-    @model_validator(mode="after")
-    def _position_from_zone(self) -> "TelemetryPacket":
-        """Without GPS, place the drone at its zone."""
-        if not {"lat", "lon"} & self.model_fields_set and (zone := ZONES.get(self.zone)):
-            self.lat, self.lon = zone.lat, zone.lon
-        return self
+    lat: float | None = Field(None, ge=-90, le=90, allow_inf_nan=False)
+    lon: float | None = Field(None, ge=-180, le=180, allow_inf_nan=False)
+    altitude_m: float | None = Field(None, ge=0, le=10000, allow_inf_nan=False)
+    battery_pct: int | None = Field(None, ge=0, le=100)
+    drone_mode: str = ""
 
 
 class DetectedObject(BaseModel):
@@ -70,11 +62,11 @@ class IndexedFrame(BaseModel):
     timestamp_sec: int
     clock_time: str
     zone: str
-    lat: float
-    lon: float
-    altitude_m: float
-    battery_pct: int
-    drone_mode: str
+    lat: float | None = None
+    lon: float | None = None
+    altitude_m: float | None = None
+    battery_pct: int | None = None
+    drone_mode: str = ""
     caption: str
     log_line: str
     activity: str
@@ -125,7 +117,6 @@ class MissionInfo(BaseModel):
     vlm_savings_pct: float = 0.0
     alert_count: int = 0
     created_at: str
-    is_demo: bool = False
     status: Literal["processing", "ready", "failed"] = "ready"
     status_detail: str = ""
     expected_frames: int = 0
@@ -142,9 +133,8 @@ class InjectEventRequest(BaseModel):
     frame_description: str = Field(..., min_length=3, max_length=2000, examples=["Blue truck spotted at garage"])
     clock_time: ClockTime = Field(..., examples=["12:00"])
     zone: ZoneName = Field(..., examples=["garage"])
-    altitude_m: float = Field(16.0, ge=0, le=10000, allow_inf_nan=False)
-    battery_pct: int = Field(84, ge=0, le=100)
-    drone_mode: str = "PATROL"
+    altitude_m: float | None = Field(None, ge=0, le=10000, allow_inf_nan=False)
+    battery_pct: int | None = Field(None, ge=0, le=100)
 
 
 class InjectEventResponse(BaseModel):
@@ -189,8 +179,6 @@ class QAResponse(BaseModel):
     answer: str
     citations: list[FrameCitation] = Field(default_factory=list)
     tool_trace: list[ToolTraceItem] = Field(default_factory=list)
-    mode: Literal["agent_tools", "grounded_fallback"] = "grounded_fallback"
-    fallback_reason: str | None = None
 
 
 class ExperimentMetricRow(BaseModel):

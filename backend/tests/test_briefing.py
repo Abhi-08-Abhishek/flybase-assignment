@@ -5,13 +5,13 @@ import pytest
 
 import app.llm as llm
 from app.pipeline.briefing import build_briefing
-from app.demo import demo_packets
+from tests.text_patrol import patrol_packets
 from app.pipeline.runner import run_packets_through_pipeline
 
 
 @pytest.fixture
 def mission():
-    return run_packets_through_pipeline("t", demo_packets("t"), use_vlm=False)
+    return run_packets_through_pipeline("t", patrol_packets("t"), use_vlm=False)
 
 
 def fake(monkeypatch, result):

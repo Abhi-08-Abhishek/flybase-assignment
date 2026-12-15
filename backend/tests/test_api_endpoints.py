@@ -5,6 +5,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 import app.main as main_mod
+from tests.test_jobs import PLACE
 
 
 def _make_tiny_mp4(path: Path) -> None:
@@ -21,7 +22,7 @@ def _make_tiny_mp4(path: Path) -> None:
         writer.release()
 
 
-def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, monkeypatch, pg_store):
+def test_api_clean_start_simulator_upload_search_and_delete(tmp_path: Path, monkeypatch, pg_store, fake_ai):
     isolated_missions = tmp_path / "missions"
     monkeypatch.setattr(main_mod, "store", pg_store)
     monkeypatch.setattr(main_mod.settings, "missions_dir", str(isolated_missions))
@@ -30,12 +31,7 @@ def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, m
         health = client.get("/api/health")
         assert health.status_code == 200
         assert health.json()["status"] == "ok"
-        assert health.json()["missions_count"] == 2
-
-        # An explicitly simulated, protected sample is ready for reviewers.
-        demos = client.get("/api/missions").json()
-        assert len(demos) == 2 and all(m["is_demo"] for m in demos)
-        assert client.delete(f"/api/missions/{demos[0]['id']}").status_code == 403
+        assert health.json()["missions_count"] == 0
 
         # Create simulator mission and inject events
         sim_res = client.post("/api/missions/simulator")
@@ -87,23 +83,13 @@ def test_api_clean_start_simulator_upload_search_qa_and_delete(tmp_path: Path, m
         assert search_res.status_code == 200
         assert search_res.json()["total"] >= 1
 
-        # Grounded Q&A agent
-        qa_res = client.post(
-            f"/api/missions/{sim_id}/qa",
-            json={"question": "What objects were in the video?"},
-        )
-        assert qa_res.status_code == 200
-        qa_data = qa_res.json()
-        assert "Ford F150" in qa_data["answer"]
-        assert len(qa_data["tool_trace"]) >= 1
-
         # Upload real MP4 clip
         mp4_path = tmp_path / "sample.mp4"
         _make_tiny_mp4(mp4_path)
         with mp4_path.open("rb") as f:
             up_res = client.post(
                 "/api/missions/upload",
-                data={"title": "Test Upload"},
+                data={"title": "Test Upload", "telemetry_json": PLACE},
                 files={"video": ("sample.mp4", f, "video/mp4")},
             )
         assert up_res.status_code == 202

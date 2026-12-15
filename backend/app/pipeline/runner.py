@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterator
+from typing import Callable, Iterator
 
 from ..config import settings
 from ..schemas import EntityTrack, FrameAnalysis, FramePacket, IndexedFrame, AlertIncident
@@ -78,6 +78,7 @@ def iter_pipeline(
     packets: list[FramePacket],
     use_vlm: bool = True,
     tracker: TemporalEntityTracker | None = None,
+    on_busy: Callable[[], bool] | None = None,
 ) -> Iterator[ProcessedBlock]:
     """Analyser -> object memory -> alert rules, one burst at a time so results can be shown immediately."""
     tracker = tracker or TemporalEntityTracker(mission_id=mission_id)
@@ -85,7 +86,7 @@ def iter_pipeline(
     frame_id = 0
     for block in _blocks(packets, max(1, settings.burst_size)):
         images = [p for p in block if p.is_keyframe and not p.raw_text]
-        analyses = analyze_burst(images, tracker.memory()) if use_vlm and images else {}
+        analyses = analyze_burst(images, tracker.memory(), on_busy) if use_vlm and images else {}
         indexed_frames: list[IndexedFrame] = []
         all_alerts: list[AlertIncident] = []
         for packet in block:

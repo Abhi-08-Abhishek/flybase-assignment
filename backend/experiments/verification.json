@@ -1,10 +1,10 @@
 {
-  "source_sha256": "d36ddc8509b491fd6ecb40f3c14b63a9b5d6342ccacaba8ba6883c359c9befc0",
-  "generated_at": "2026-12-15T10:58:33.160782+00:00",
+  "source_sha256": "cab462ab633a9d728c0cb45d529a1c310b407427de796194c3a71cedc77c77ab",
+  "generated_at": "2026-12-15T18:00:54.001929+00:00",
   "exit_code": 0,
   "cases": [
     {
-      "test": "test_api_clean_start_simulator_upload_search_qa_and_delete",
+      "test": "test_api_clean_start_simulator_upload_search_and_delete",
       "status": "passed"
     },
     {
@@ -53,6 +53,42 @@
     },
     {
       "test": "test_blocks_arrive_one_burst_at_a_time",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_short_busy_moment_loses_no_frames",
+      "status": "passed"
+    },
+    {
+      "test": "test_waiting_has_a_limit",
+      "status": "passed"
+    },
+    {
+      "test": "test_errors_that_waiting_cannot_fix_fail_at_once[error0]",
+      "status": "passed"
+    },
+    {
+      "test": "test_errors_that_waiting_cannot_fix_fail_at_once[error1]",
+      "status": "passed"
+    },
+    {
+      "test": "test_errors_that_waiting_cannot_fix_fail_at_once[error2]",
+      "status": "passed"
+    },
+    {
+      "test": "test_the_wait_lasts_until_the_pause_is_over",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_failed_patrol_can_be_started_again",
+      "status": "passed"
+    },
+    {
+      "test": "test_start_again_needs_the_stored_video",
+      "status": "passed"
+    },
+    {
+      "test": "test_the_rules_are_listed_with_their_real_limits",
       "status": "passed"
     },
     {
@@ -264,15 +300,123 @@
       "status": "passed"
     },
     {
+      "test": "test_a_new_database_is_empty",
+      "status": "passed"
+    },
+    {
+      "test": "test_samples_of_older_versions_are_removed_at_startup",
+      "status": "passed"
+    },
+    {
+      "test": "test_missing_telemetry_stays_empty",
+      "status": "passed"
+    },
+    {
+      "test": "test_unknown_battery_and_altitude_raise_no_alert_but_given_ones_do",
+      "status": "passed"
+    },
+    {
+      "test": "test_drone_status_uses_only_given_values[batteries0-Lowest battery: 18%]",
+      "status": "passed"
+    },
+    {
+      "test": "test_drone_status_uses_only_given_values[batteries1-No battery or altitude was given for this patrol.]",
+      "status": "passed"
+    },
+    {
+      "test": "test_the_ai_is_told_the_altitude_only_when_it_is_known",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_table_of_an_older_version_accepts_empty_values",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_typed_event_keeps_only_what_was_typed",
+      "status": "passed"
+    },
+    {
+      "test": "test_an_upload_needs_a_zone_and_a_start_time",
+      "status": "passed"
+    },
+    {
+      "test": "test_upload_without_ai_is_refused",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_patrol_fails_when_the_ai_analysed_nothing",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_partly_analysed_patrol_is_ready_and_says_what_is_missing",
+      "status": "passed"
+    },
+    {
+      "test": "test_question_without_an_ai_answer_is_an_error",
+      "status": "passed"
+    },
+    {
+      "test": "test_an_answer_without_a_lookup_is_asked_again_once",
+      "status": "passed"
+    },
+    {
+      "test": "test_the_default_video_is_analysed_like_an_upload",
+      "status": "passed"
+    },
+    {
+      "test": "test_an_upload_without_any_video_is_refused",
+      "status": "passed"
+    },
+    {
       "test": "test_database_url_normalizes_scheme_and_render_ssl",
       "status": "passed"
     },
     {
-      "test": "test_create_store_requires_postgres_and_pinecone_credentials",
+      "test": "test_a_separate_schema_also_gets_separate_vectors",
       "status": "passed"
     },
     {
-      "test": "test_embed_texts_requires_key_and_normalizes",
+      "test": "test_database_is_required",
+      "status": "passed"
+    },
+    {
+      "test": "test_embeddings_are_made_by_pinecone_in_batches",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_failed_pinecone_is_not_called_again_for_a_minute",
+      "status": "passed"
+    },
+    {
+      "test": "test_without_a_pinecone_key_calls_are_refused_not_crashing",
+      "status": "passed"
+    },
+    {
+      "test": "test_everything_except_similar_wording_works_while_pinecone_is_down",
+      "status": "passed"
+    },
+    {
+      "test": "test_first_start_works_while_pinecone_is_down_and_vectors_follow_later",
+      "status": "passed"
+    },
+    {
+      "test": "test_frames_of_another_embedding_model_are_embedded_again",
+      "status": "passed"
+    },
+    {
+      "test": "test_video_results_are_kept_while_pinecone_is_down",
+      "status": "passed"
+    },
+    {
+      "test": "test_the_whole_sentence_is_embedded",
+      "status": "passed"
+    },
+    {
+      "test": "test_similar_wording_drops_weak_matches",
+      "status": "passed"
+    },
+    {
+      "test": "test_lost_video_files_are_not_linked",
       "status": "passed"
     },
     {
@@ -296,7 +440,7 @@
       "status": "passed"
     },
     {
-      "test": "test_what_next_returns_recommendations",
+      "test": "test_alerts_come_with_their_recommended_action",
       "status": "passed"
     },
     {
@@ -304,7 +448,7 @@
       "status": "passed"
     },
     {
-      "test": "test_rate_limit_falls_back_with_a_reason",
+      "test": "test_rate_limit_is_an_error_with_the_reason",
       "status": "passed"
     },
     {
@@ -421,6 +565,18 @@
     },
     {
       "test": "test_benchmarks_use_actual_pipeline",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_removed_alert_is_gone_and_can_be_raised_again",
+      "status": "passed"
+    },
+    {
+      "test": "test_a_removed_object_leaves_the_list_the_frames_and_the_memory",
+      "status": "passed"
+    },
+    {
+      "test": "test_findings_of_another_patrol_are_not_removed",
       "status": "passed"
     },
     {
@@ -572,7 +728,7 @@
       "status": "passed"
     },
     {
-      "test": "test_offline_vehicle_question_names_only_that_vehicle",
+      "test": "test_object_summary_names_only_the_object_asked_for",
       "status": "passed"
     },
     {
@@ -608,7 +764,7 @@
       "status": "passed"
     },
     {
-      "test": "test_oldest_uploads_make_room_but_samples_stay",
+      "test": "test_oldest_uploads_make_room_but_typed_patrols_stay",
       "status": "passed"
     },
     {
@@ -664,27 +820,19 @@
       "status": "passed"
     },
     {
-      "test": "test_new_database_has_the_simulated_and_the_real_video_sample",
-      "status": "passed"
-    },
-    {
-      "test": "test_samples_are_read_only_and_searchable",
-      "status": "passed"
-    },
-    {
-      "test": "test_second_start_keeps_samples_and_restores_lost_media",
-      "status": "passed"
-    },
-    {
       "test": "test_site_lists_every_zone_with_a_position",
       "status": "passed"
     },
     {
-      "test": "test_drone_position_follows_the_zone_unless_gps_is_given",
+      "test": "test_search_by_clock_window_crosses_midnight",
       "status": "passed"
     },
     {
-      "test": "test_search_by_clock_window_crosses_midnight",
+      "test": "test_reads_do_not_open_a_transaction",
+      "status": "passed"
+    },
+    {
+      "test": "test_json_is_compressed_but_media_is_not",
       "status": "passed"
     },
     {
@@ -821,10 +969,6 @@
     },
     {
       "test": "test_content_terms_drop_filler_and_plurals",
-      "status": "passed"
-    },
-    {
-      "test": "test_outdated_demo_is_replaced_at_startup",
       "status": "passed"
     },
     {

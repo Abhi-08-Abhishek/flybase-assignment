@@ -13,6 +13,10 @@ class MissionDeleted(Exception):
     """The mission was removed while work on it was still running."""
 
 
+class VectorsUnavailable(Exception):
+    """Pinecone is not configured or not answering. Everything except similarity search still works."""
+
+
 class IndexStore(Protocol):
     def save_mission(
         self,
@@ -34,7 +38,10 @@ class IndexStore(Protocol):
     ) -> tuple[list[IndexedFrame], list[AlertIncident]]: ...
 
     def finish_mission(self, mission_id: str, summary: str, recommendations: dict[int, str]) -> None: ...
+    def set_status_detail(self, mission_id: str, text: str) -> bool: ...
     def fail_mission(self, mission_id: str, reason: str) -> None: ...
+    def remove_alert(self, mission_id: str, alert_id: int, tracker_snapshot: dict, summary: str) -> None: ...
+    def remove_object(self, mission_id: str, ref: str, frames: list[IndexedFrame], tracker_snapshot: dict, summary: str) -> None: ...
     def fail_interrupted(self) -> None: ...
     def list_missions(self) -> list[MissionInfo]: ...
     def get_mission_detail(self, mission_id: str) -> MissionDetail | None: ...
@@ -55,6 +62,8 @@ class IndexStore(Protocol):
     ) -> list[IndexedFrame]: ...
 
     def delete_mission(self, mission_id: str) -> bool: ...
+    def sync_pending_vectors(self) -> int: ...
+    def count_pending_vectors(self) -> int: ...
     def close(self) -> None: ...
 
     @staticmethod
@@ -82,15 +91,13 @@ def row_to_frame(row: Mapping[str, Any], score: float | None = None) -> IndexedF
     data = dict(row)
     objects = _parse_json_field(data.pop("objects_json"))
     hazards = _parse_json_field(data.pop("hazards_json"))
-    data.pop("objects_text", None)
-    data.pop("objects_tsv", None)
-    data.pop("search_tsv", None)
+    for column in ("objects_text", "objects_tsv", "search_tsv", "vector_model"):
+        data.pop(column, None)
     return IndexedFrame(**data, objects=objects, hazards=hazards, score=score)
 
 
 def row_to_mission(row: Mapping[str, Any]) -> MissionInfo:
-    data = dict(row)
-    return MissionInfo(**data, is_demo=str(data["id"]).startswith("demo_"))
+    return MissionInfo(**row)
 
 
 def rrf_fuse(fts_ids_ordered: list[int], vector_scores: dict[int, float], limit: int) -> list[tuple[int, float]]:

@@ -5,7 +5,7 @@ import { Search, X } from "lucide-react";
 import type { Severity } from "@/types/mission";
 
 export const INPUT_CLS =
-  "w-full rounded-md border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 shadow-2xs transition hover:border-slate-300 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+  "w-full rounded-[10px] border border-slate-200 bg-white text-slate-900 placeholder:text-slate-500 transition-colors hover:border-slate-300 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
 
 export function SearchInput({
   value,
@@ -26,7 +26,7 @@ export function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`${INPUT_CLS} h-8 pl-8 pr-7 text-[12px]`}
+        className={`${INPUT_CLS} h-9 pl-8 pr-7 text-[13px]`}
       />
       {value && (
         <button
@@ -42,12 +42,37 @@ export function SearchInput({
   );
 }
 
+/** A drone from above, with its camera view below it. */
+export function DroneMark() {
+  return (
+    <svg viewBox="0 0 28 28" className="h-7 w-7 text-blue-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M8 7l12 9M20 7L8 16" />
+      <circle cx="6" cy="5.5" r="3" /><circle cx="22" cy="5.5" r="3" /><circle cx="6" cy="17.5" r="3" /><circle cx="22" cy="17.5" r="3" />
+      <path d="M11 25h6" />
+    </svg>
+  );
+}
+
+/** A ring that fills clockwise, with the percentage in the middle. */
+export function ProgressCircle({ percent }: { percent: number }) {
+  return (
+    <svg viewBox="0 0 56 56" className="h-14 w-14 shrink-0" role="img" aria-label={`${percent}% done`}>
+      <circle cx="28" cy="28" r="24" fill="none" stroke="#dde7ff" strokeWidth="5" />
+      <circle
+        cx="28" cy="28" r="24" fill="none" stroke="#1f53e5" strokeWidth="5" pathLength={100}
+        strokeDasharray={`${percent} 100`} transform="rotate(-90 28 28)" className="transition-[stroke-dasharray] duration-500"
+      />
+      <text x="28" y="32.5" textAnchor="middle" fontSize="13" fontWeight="600" fill="#1b2f72">{percent}%</text>
+    </svg>
+  );
+}
+
 const PILL_TONES: Record<string, string> = {
-  CRITICAL: "border-rose-200 bg-rose-50/70 text-rose-700",
-  WARN: "border-amber-200 bg-amber-50/70 text-amber-700",
-  INFO: "border-blue-200 bg-blue-50/70 text-blue-700",
-  emerald: "border-emerald-200 bg-emerald-50/70 text-emerald-700",
-  slate: "border-slate-200 bg-white text-slate-700",
+  CRITICAL: "bg-rose-50 text-rose-700",
+  WARN: "bg-amber-50 text-amber-800",
+  INFO: "bg-blue-50 text-blue-700",
+  emerald: "bg-emerald-50 text-emerald-700",
+  slate: "bg-slate-100 text-slate-700",
 };
 
 const DOT_TONES: Record<string, string> = {
@@ -69,7 +94,7 @@ export function StatusPill({
 }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-[12px] font-medium tabular-nums ${
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-medium ${
         PILL_TONES[tone] ?? PILL_TONES.slate
       }`}
     >
@@ -109,9 +134,9 @@ export function IconButton({
         e.stopPropagation();
         onClick();
       }}
-      className={`rounded-md bg-transparent p-1.5 transition active:scale-[0.94] disabled:opacity-40 cursor-pointer ${toneCls}`}
+      className={`rounded-lg bg-transparent p-2 transition-colors disabled:opacity-40 cursor-pointer ${toneCls}`}
     >
-      <Icon className={`h-3.5 w-3.5 ${spin ? "animate-spin" : ""}`} />
+      <Icon className={`h-4 w-4 ${spin ? "animate-spin" : ""}`} />
     </button>
   );
 }
@@ -127,6 +152,7 @@ export function clickableRowProps(onActivate: () => void) {
       onActivate();
     },
     onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.target !== e.currentTarget) return; // A button inside the row handles its own keys.
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         onActivate();

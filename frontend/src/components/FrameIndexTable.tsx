@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Database, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { api, mediaUrl } from "@/lib/api";
 import type { IndexedFrame, SearchMode } from "@/types/mission";
 import { useFeedback } from "./ui/FeedbackProvider";
@@ -66,15 +66,14 @@ export function FrameIndexTable({
   ];
 
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 px-3.5 py-2.5">
+    <section className="card flex min-h-0 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
         <div className="flex items-center gap-2">
-          <Database className="h-4 w-4 text-blue-600" />
-          <h2 className="text-[14px] font-semibold text-slate-900">
+          <h2 className="card-title">
             Frame search
           </h2>
-          <span className="font-mono text-[12px] text-slate-500 tabular-nums">
-            {rows.length} / {initialFrames.length} frames
+          <span className="text-[13px] text-slate-500">
+            {rows.length === initialFrames.length ? `${rows.length} frames` : `${rows.length} of ${initialFrames.length} frames`}
           </span>
         </div>
 
@@ -88,7 +87,7 @@ export function FrameIndexTable({
               }
             }}
             placeholder="Search, e.g. blue truck"
-            className="w-64"
+            className="w-56"
           />
           <Select
             ariaLabel="Filter by zone"
@@ -109,25 +108,25 @@ export function FrameIndexTable({
               void runSearch(query, zone, m);
             }}
             options={modeOptions}
-            className="w-44"
+            className="w-36"
           />
-          <label className="flex items-center gap-1.5 text-[12px] text-slate-500">From<input
+          <label className="flex items-center gap-1.5 text-[13px] text-slate-500">From<input
             type="time"
             value={fromClock}
             onChange={(e) => setFromClock(e.target.value)}
             aria-label="From clock time"
-            className={`${INPUT_CLS} h-8 px-2 font-mono text-[12px] tabular-nums`}
+            className={`${INPUT_CLS} h-9 px-2.5 text-[13px]`}
           /></label>
-          <label className="flex items-center gap-1.5 text-[12px] text-slate-500">to<input
+          <label className="flex items-center gap-1.5 text-[13px] text-slate-500">to<input
             type="time"
             value={toClock}
             onChange={(e) => setToClock(e.target.value)}
             aria-label="To clock time"
-            className={`${INPUT_CLS} h-8 px-2 font-mono text-[12px] tabular-nums`}
+            className={`${INPUT_CLS} h-9 px-2.5 text-[13px]`}
           /></label>
           <button
             type="submit"
-            className="bg-primary-btn inline-flex h-8 shrink-0 items-center rounded-md border px-3 text-[12px] font-medium cursor-pointer"
+            className="btn btn-primary"
           >
             Search
           </button>
@@ -148,22 +147,22 @@ export function FrameIndexTable({
 
       {/* Sticky Header Scrollable Table */}
       <div className="max-h-72 overflow-auto">
-        <table className="w-full border-collapse text-left text-[12px]">
-          <thead className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 text-[12px] font-semibold uppercase tracking-wide text-slate-500 backdrop-blur-xs">
+        <table className="w-full border-collapse text-left text-[13px]">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-[13px] text-slate-500">
             <tr>
-              <th className="px-3 py-2">Frame</th>
-              <th className="px-3 py-2">Time</th>
-              <th className="px-3 py-2">Zone</th>
-              <th className="px-3 py-2">Preview</th>
-              <th className="px-3 py-2">Objects</th>
-              <th className="px-3 py-2">What was seen</th>
-              <th className="px-3 py-2 text-right">Motion</th>
+              <th className="px-3 py-2 font-medium first:pl-5 last:pr-5">Frame</th>
+              <th className="px-3 py-2 font-medium first:pl-5 last:pr-5">Time</th>
+              <th className="px-3 py-2 font-medium first:pl-5 last:pr-5">Zone</th>
+              <th className="px-3 py-2 font-medium first:pl-5 last:pr-5">Preview</th>
+              <th className="px-3 py-2 font-medium first:pl-5 last:pr-5">Objects</th>
+              <th className="px-3 py-2 font-medium first:pl-5 last:pr-5">What was seen</th>
+              <th className="px-3 py-2 font-medium first:pl-5 last:pr-5 text-right">Movement</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-[12px] text-slate-400">
+                <td colSpan={7} className="px-4 py-6 text-center text-[13px] text-slate-400">
                   No frames match this search.
                 </td>
               </tr>
@@ -175,53 +174,55 @@ export function FrameIndexTable({
                   <tr
                     key={row.id}
                     {...clickableRowProps(() => onSelectFrame(row))}
-                    className={`vs-row-hover cursor-pointer transition ${
-                      selected ? "bg-blue-50/70" : ""
+                    className={`transition-colors ${
+                      selected ? "bg-blue-50" : "hover:bg-slate-50"
                     }`}
                   >
-                    <td className="px-3 py-2 font-mono text-[12px] font-semibold text-slate-900 tabular-nums">
+                    <td className="px-3 py-2 first:pl-5 last:pr-5 text-[13px] font-semibold text-slate-900">
                       #{row.id}
                     </td>
-                    <td className="px-3 py-2 font-mono text-[12px] text-slate-600 tabular-nums">
-                      {row.clock_time} ({row.timestamp_sec}s)
+                    <td className="px-3 py-2 first:pl-5 last:pr-5 text-[13px] text-slate-600">
+                      {row.clock_time}
                     </td>
-                    <td className="px-3 py-2 font-mono text-[12px] text-slate-700">
+                    <td className="px-3 py-2 first:pl-5 last:pr-5 text-[13px] whitespace-nowrap text-slate-700 first-letter:uppercase">
                       {row.zone.replaceAll("_", " ")}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 first:pl-5 last:pr-5">
                       {thumb ? (
                         <img
                           src={thumb}
                           alt={`Frame ${row.id}`}
-                          className="h-9 w-16 rounded-md border border-slate-200 object-cover"
+                          loading="lazy"
+                          decoding="async"
+                          className="h-9 w-16 rounded-md bg-slate-100 object-cover"
                         />
                       ) : (
-                        <span className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[12px] text-slate-500">
-                          SIM
+                        <span className="text-[13px] text-slate-500">
+                          {row.analyzer_mode === "simulator" ? "Typed" : "Not stored"}
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 first:pl-5 last:pr-5">
                       <div className="flex flex-wrap gap-1">
                         {row.objects.length === 0 ? (
-                          <span className="text-[12px] text-slate-400">{row.analyzer_mode === "unavailable" ? "unknown" : "none"}</span>
+                          <span className="text-[13px] text-slate-400">{row.analyzer_mode === "unavailable" ? "unknown" : "none"}</span>
                         ) : (
                           row.objects.map((o, i) => (
                             <StatusPill
                               key={`${o.label}-${i}`}
                               label={o.count > 1 ? `${o.count} × ${o.label}` : o.label}
-                              tone={o.category === "person" ? "WARN" : "INFO"}
+                              tone="slate"
                               dot={false}
                             />
                           ))
                         )}
                       </div>
                     </td>
-                    <td className="max-w-md px-3 py-2 text-slate-700">
+                    <td className="max-w-md min-w-56 px-3 sm:w-full sm:max-w-0 py-2 text-slate-700">
                       <p className="truncate font-medium text-slate-900">{row.log_line}</p>
-                      <p className="truncate text-[12px] text-slate-500">{row.caption}</p>
+                      <p className="truncate text-[13px] text-slate-500">{row.caption}</p>
                     </td>
-                    <td className="px-3 py-2 text-right font-mono text-[12px] text-slate-600 tabular-nums">
+                    <td className="px-3 py-2 first:pl-5 last:pr-5 text-right text-[13px] text-slate-600">
                       {(row.motion_score * 100).toFixed(1)}%
                     </td>
                   </tr>

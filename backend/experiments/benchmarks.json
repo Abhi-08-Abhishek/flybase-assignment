@@ -1,7 +1,7 @@
 {
- "source_sha256": "d36ddc8509b491fd6ecb40f3c14b63a9b5d6342ccacaba8ba6883c359c9befc0",
+ "source_sha256": "cab462ab633a9d728c0cb45d529a1c310b407427de796194c3a71cedc77c77ab",
  "results": {
-  "generated_at": "2026-12-15T10:58:33.180741+00:00",
+  "generated_at": "2026-12-15T18:00:54.053246+00:00",
   "sampling_ablation": [
    {
     "strategy": "Every second, 1 frame per call",
@@ -9,7 +9,7 @@
     "keyframes": 54,
     "vlm_calls": 54,
     "savings_pct": 0.0,
-    "avg_latency_ms": 18.57,
+    "avg_latency_ms": 26.78,
     "est_cost_per_drone_hour_usd": 2.91,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    },
@@ -19,7 +19,7 @@
     "keyframes": 54,
     "vlm_calls": 9,
     "savings_pct": 0.0,
-    "avg_latency_ms": 17.42,
+    "avg_latency_ms": 19.77,
     "est_cost_per_drone_hour_usd": 2.51,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    },
@@ -29,7 +29,7 @@
     "keyframes": 32,
     "vlm_calls": 6,
     "savings_pct": 40.7,
-    "avg_latency_ms": 17.36,
+    "avg_latency_ms": 16.41,
     "est_cost_per_drone_hour_usd": 1.49,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    },
@@ -39,7 +39,7 @@
     "keyframes": 22,
     "vlm_calls": 4,
     "savings_pct": 59.3,
-    "avg_latency_ms": 18.29,
+    "avg_latency_ms": 18.19,
     "est_cost_per_drone_hour_usd": 1.02,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    },
@@ -49,7 +49,7 @@
     "keyframes": 13,
     "vlm_calls": 3,
     "savings_pct": 75.9,
-    "avg_latency_ms": 20.87,
+    "avg_latency_ms": 27.87,
     "est_cost_per_drone_hour_usd": 0.6,
     "evidence": "Frames and calls measured on the clip. Cost = measured tokens per frame x list price."
    }
